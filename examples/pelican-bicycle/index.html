@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>鹈鹕骑自行车 · 内嵌 SVG 插画</title>
+<style>
+  :root {
+    color-scheme: light dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: clamp(0px, 2vw, 28px);
+    background: linear-gradient(160deg, #eaf6fb 0%, #f7f0dd 100%);
+    font-family: "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  .stage {
+    width: 100%;
+    max-width: 1120px;
+    overflow: hidden;
+    border-radius: 24px;
+    background: #f6f1df;
+    box-shadow: 0 22px 60px rgba(53, 72, 64, 0.18);
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  @media (prefers-color-scheme: dark) {
+    body {
+      background: radial-gradient(circle at 50% 0%, #26333c 0%, #141b21 100%);
+    }
+    .stage {
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+      outline: 1px solid #3a4750;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="stage">
+  <svg viewBox="0 0 1200 800" width="100%" role="img" aria-labelledby="art-title art-desc" preserveAspectRatio="xMidYMid meet">
+    <title id="art-title">一只鹈鹕骑着自行车</title>
+    <desc id="art-desc">柔和晨光下的乡间小路上，一只白色鹈鹕坐在青色自行车上，橙色长喙和喉囊格外醒目。</desc>
+
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#d8eef6"/>
+        <stop offset="0.6" stop-color="#f4f1e2"/>
+        <stop offset="1" stop-color="#f9e7cd"/>
+      </linearGradient>
+      <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#fff9d6"/>
+        <stop offset="0.65" stop-color="#ffe39a"/>
+        <stop offset="1" stop-color="#ffd277"/>
+      </radialGradient>
+      <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#cfe4b5"/>
+        <stop offset="1" stop-color="#a6c78c"/>
+      </linearGradient>
+      <linearGradient id="hill-far" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#c6e0cf"/>
+        <stop offset="1" stop-color="#a9cfb7"/>
+      </linearGradient>
+      <linearGradient id="hill-near" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#aed3a9"/>
+        <stop offset="1" stop-color="#8ebc8b"/>
+      </linearGradient>
+      <linearGradient id="body-grad" x1="0.2" y1="0" x2="0.7" y2="1">
+        <stop offset="0" stop-color="#fffdf6"/>
+        <stop offset="0.55" stop-color="#f6edd9"/>
+        <stop offset="1" stop-color="#e6d7ba"/>
+      </linearGradient>
+      <linearGradient id="wing-grad" x1="0" y1="0" x2="0.6" y2="1">
+        <stop offset="0" stop-color="#f4e8cf"/>
+        <stop offset="1" stop-color="#d6c09a"/>
+      </linearGradient>
+      <linearGradient id="beak-grad" x1="0" y1="0" x2="1" y2="0.4">
+        <stop offset="0" stop-color="#ffb648"/>
+        <stop offset="1" stop-color="#e07d1d"/>
+      </linearGradient>
+      <linearGradient id="pouch-grad" x1="0" y1="0" x2="0.3" y2="1">
+        <stop offset="0" stop-color="#f9a245"/>
+        <stop offset="1" stop-color="#d96a19"/>
+      </linearGradient>
+      <linearGradient id="frame-grad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#3f9297"/>
+        <stop offset="1" stop-color="#225c61"/>
+      </linearGradient>
+      <linearGradient id="leg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f0a04a"/>
+        <stop offset="1" stop-color="#d7802c"/>
+      </linearGradient>
+    </defs>
+
+    <!-- 天空与远景 -->
+    <g id="sky-layer">
+      <rect width="1200" height="800" fill="url(#sky)"/>
+      <circle cx="985" cy="152" r="104" fill="#ffe9a9" opacity="0.45"/>
+      <circle cx="985" cy="152" r="62" fill="url(#sun)"/>
+      <g fill="#ffffff" opacity="0.78">
+        <ellipse cx="206" cy="146" rx="66" ry="26"/>
+        <ellipse cx="256" cy="132" rx="44" ry="22"/>
+        <ellipse cx="158" cy="158" rx="38" ry="17"/>
+        <ellipse cx="880" cy="104" rx="52" ry="20"/>
+        <ellipse cx="918" cy="94" rx="34" ry="16"/>
+        <ellipse cx="670" cy="86" rx="38" ry="15"/>
+      </g>
+      <g fill="none" stroke="#8a9c94" stroke-width="3" stroke-linecap="round" opacity="0.55">
+        <path d="M312 96 q14 -12 28 0 q14 -12 28 0"/>
+        <path d="M372 122 q10 -9 20 0 q10 -9 20 0"/>
+      </g>
+      <path d="M0 606 C 130 512 258 540 372 598 C 486 656 602 556 742 566 C 868 576 972 518 1200 588 L1200 800 L0 800 Z" fill="url(#hill-far)"/>
+      <path d="M0 654 C 176 588 330 636 470 656 C 620 678 760 608 930 638 C 1044 658 1132 628 1200 648 L1200 800 L0 800 Z" fill="url(#hill-near)"/>
+      <path d="M0 672 L1200 672 L1200 800 L0 800 Z" fill="url(#ground)"/>
+      <ellipse cx="600" cy="690" rx="430" ry="46" fill="#e9dcb8" opacity="0.75"/>
+      <ellipse cx="600" cy="687" rx="300" ry="20" fill="#4e5c3d" opacity="0.16"/>
+    </g>
+
+    <!-- 远侧曲柄、脚踏与腿（被车架遮挡） -->
+    <g id="crank-far">
+      <path d="M610 585 L552 522" fill="none" stroke="#6e777d" stroke-width="9" stroke-linecap="round"/>
+      <rect id="pedal-far" x="528" y="516" width="38" height="11" rx="5" fill="#6e777d" stroke="#454c52" stroke-width="2"/>
+    </g>
+    <g id="pelican-far-leg">
+      <path d="M552 372 C 528 418 516 452 520 486 C 523 500 538 504 552 506" fill="none" stroke="#8c4d17" stroke-width="21" stroke-linecap="round"/>
+      <path d="M552 372 C 528 418 516 452 520 486 C 523 500 538 504 552 506" fill="none" stroke="#c97c34" stroke-width="14" stroke-linecap="round"/>
+      <path d="M540 506 L574 508 L578 516 L536 516 Z" fill="#b96c26" stroke="#7d4515" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+
+    <!-- 自行车 -->
+    <g id="bicycle">
+      <g id="wheel-rear" transform="translate(400 555)">
+        <circle r="118" fill="none" stroke="#333940" stroke-width="14"/>
+        <circle r="104" fill="none" stroke="#d8e0e3" stroke-width="7"/>
+        <g id="spokes-rear" stroke="#9fabb2" stroke-width="3">
+          <path d="M0 0 L100 0 M0 0 L86.6 50 M0 0 L50 86.6 M0 0 L0 100 M0 0 L-50 86.6 M0 0 L-86.6 50 M0 0 L-100 0 M0 0 L-86.6 -50 M0 0 L-50 -86.6 M0 0 L0 -100 M0 0 L50 -86.6 M0 0 L86.6 -50"/>
+        </g>
+        <circle r="14" fill="#cfd8dc" stroke="#333940" stroke-width="4"/>
+        <circle r="5" fill="#4a5258"/>
+      </g>
+      <g id="wheel-front" transform="translate(800 555)">
+        <circle r="118" fill="none" stroke="#333940" stroke-width="14"/>
+        <circle r="104" fill="none" stroke="#d8e0e3" stroke-width="7"/>
+        <g id="spokes-front" stroke="#9fabb2" stroke-width="3">
+          <path d="M0 0 L100 0 M0 0 L86.6 50 M0 0 L50 86.6 M0 0 L0 100 M0 0 L-50 86.6 M0 0 L-86.6 50 M0 0 L-100 0 M0 0 L-86.6 -50 M0 0 L-50 -86.6 M0 0 L0 -100 M0 0 L50 -86.6 M0 0 L86.6 -50"/>
+        </g>
+        <circle r="14" fill="#cfd8dc" stroke="#333940" stroke-width="4"/>
+        <circle r="5" fill="#4a5258"/>
+      </g>
+
+      <g id="drivetrain">
+        <path d="M400 539 C 470 542 546 548 610 557" fill="none" stroke="#4d555b" stroke-width="5" stroke-dasharray="6 4"/>
+        <path d="M400 571 C 470 578 548 596 610 613" fill="none" stroke="#4d555b" stroke-width="5" stroke-dasharray="6 4"/>
+        <circle cx="400" cy="555" r="17" fill="none" stroke="#596168" stroke-width="6"/>
+        <circle cx="610" cy="585" r="31" fill="#d3dbde" stroke="#596168" stroke-width="6"/>
+        <circle cx="610" cy="585" r="20" fill="none" stroke="#8c979d" stroke-width="4"/>
+      </g>
+
+      <g id="frame" fill="none" stroke="url(#frame-grad)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M400 555 L610 585"/>
+        <path d="M400 555 L585 405"/>
+        <path d="M585 405 L610 585"/>
+        <path d="M610 585 L765 480"/>
+        <path d="M585 405 L745 395"/>
+        <path d="M745 395 L765 480" stroke-width="19"/>
+        <path d="M765 480 C 780 512 791 534 800 555" stroke-width="12"/>
+        <path d="M585 405 L575 392" stroke-width="10"/>
+      </g>
+      <g id="frame-highlight" fill="none" stroke="#7cc4c6" stroke-width="4" stroke-linecap="round" opacity="0.75">
+        <path d="M595 574 L753 477"/>
+        <path d="M596 398 L737 390"/>
+      </g>
+
+      <g id="hub-caps">
+        <circle cx="400" cy="555" r="10" fill="#cfd8dc" stroke="#333940" stroke-width="4"/>
+        <circle cx="400" cy="555" r="3" fill="#4a5258"/>
+        <circle cx="800" cy="555" r="10" fill="#cfd8dc" stroke="#333940" stroke-width="4"/>
+        <circle cx="800" cy="555" r="3" fill="#4a5258"/>
+        <circle cx="610" cy="585" r="8" fill="#2f353b" stroke="#1a1e22" stroke-width="3"/>
+      </g>
+
+      <path id="saddle" d="M531 390 C 546 381 576 378 606 384 C 620 387 626 394 618 400 L550 404 C 536 405 526 398 531 390 Z" fill="#7b4a2b" stroke="#4a2b18" stroke-width="4" stroke-linejoin="round"/>
+
+      <g id="handlebar">
+        <path d="M745 395 L738 356" fill="none" stroke="#2f353b" stroke-width="12" stroke-linecap="round"/>
+        <path d="M700 344 C 722 334 760 334 786 346" fill="none" stroke="#2f353b" stroke-width="11" stroke-linecap="round"/>
+        <path d="M772 340 L792 348" fill="none" stroke="#7b4a2b" stroke-width="15" stroke-linecap="round"/>
+        <circle cx="744" cy="368" r="8" fill="#f2c14e" stroke="#8a6517" stroke-width="3"/>
+      </g>
+    </g>
+
+    <!-- 近侧曲柄、脚踏与腿（腿的上端藏于身体） -->
+    <g id="crank-near">
+      <path d="M610 585 L668 648" fill="none" stroke="#30373d" stroke-width="10" stroke-linecap="round"/>
+      <rect id="pedal-near" x="648" y="646" width="40" height="12" rx="5" fill="#2f353b" stroke="#1d2226" stroke-width="2"/>
+    </g>
+    <g id="pelican-near-leg">
+      <path d="M600 372 C 644 420 660 466 658 504 C 656 552 664 602 668 630" fill="none" stroke="#8c4d17" stroke-width="23" stroke-linecap="round"/>
+      <path d="M600 372 C 644 420 660 466 658 504 C 656 552 664 602 668 630" fill="none" stroke="url(#leg)" stroke-width="16" stroke-linecap="round"/>
+      <path d="M652 632 L692 636 L694 646 L650 646 Z" fill="#e8923f" stroke="#8c4d17" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M658 646 L660 636 M672 646 L674 635 M686 646 L687 635" fill="none" stroke="#8c4d17" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- 鹈鹕 -->
+    <g id="pelican">
+      <path id="tail" d="M500 320 C 470 300 438 286 406 288 C 428 314 440 340 452 364 C 474 352 492 338 506 330 Z" fill="url(#wing-grad)" stroke="#8d7850" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M430 304 L470 330 M420 318 L478 340 M438 336 L486 350" fill="none" stroke="#a98f62" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+
+      <g id="neck">
+        <path d="M610 308 C 624 260 638 222 678 204" fill="none" stroke="#4e4a3e" stroke-width="54" stroke-linecap="round"/>
+        <path d="M610 308 C 624 260 638 222 678 204" fill="none" stroke="url(#body-grad)" stroke-width="46" stroke-linecap="round"/>
+      </g>
+
+      <path id="body" d="M468 330 C 462 284 501 250 553 244 C 614 236 655 268 662 314 C 669 358 632 386 580 389 C 524 392 474 370 468 330 Z" fill="url(#body-grad)" stroke="#4e4a3e" stroke-width="4"/>
+
+      <circle id="head" cx="694" cy="190" r="47" fill="url(#body-grad)" stroke="#4e4a3e" stroke-width="4"/>
+      <path id="crest" d="M657 158 C 640 138 633 126 644 124 C 655 136 663 148 670 159 Z" fill="#d6c09a" stroke="#8d7850" stroke-width="3" stroke-linejoin="round"/>
+
+      <g id="beak">
+        <path id="pouch" d="M742 200 C 790 206 850 206 898 200 C 884 240 844 266 802 262 C 766 258 744 234 742 200 Z" fill="url(#pouch-grad)" stroke="#b25a12" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M762 222 C 784 247 818 253 844 244" fill="none" stroke="#ffc27a" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+        <path d="M726 178 C 790 170 862 181 908 198 C 872 207 802 211 752 206 C 736 204 726 196 726 178 Z" fill="url(#beak-grad)" stroke="#a9530f" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M736 188 C 800 184 860 190 896 200" fill="none" stroke="#c96a16" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+      </g>
+
+      <circle id="eye" cx="716" cy="176" r="8" fill="#2c2a26"/>
+      <circle cx="718.5" cy="173" r="2.6" fill="#ffffff"/>
+      <circle cx="713" cy="180" r="1.3" fill="#7a5a35" opacity="0.8"/>
+
+      <g id="wing">
+        <path d="M503 300 C 543 274 610 279 640 312 C 624 350 570 370 525 355 C 505 347 493 322 503 300 Z" fill="url(#wing-grad)" stroke="#8d7850" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M532 304 C 568 316 600 317 628 309" fill="none" stroke="#a98f62" stroke-width="3" stroke-linecap="round"/>
+        <path d="M526 325 C 562 339 598 339 620 329" fill="none" stroke="#a98f62" stroke-width="3" stroke-linecap="round"/>
+        <path d="M536 346 C 562 355 588 355 608 347" fill="none" stroke="#a98f62" stroke-width="3" stroke-linecap="round"/>
+      </g>
+    </g>
+
+    <!-- 前景细节 -->
+    <g id="foreground">
+      <g fill="none" stroke="#7da36c" stroke-width="4" stroke-linecap="round">
+        <path d="M150 700 C 148 684 154 672 164 662"/>
+        <path d="M158 700 C 160 686 168 678 178 674"/>
+        <path d="M1042 706 C 1040 690 1046 678 1056 668"/>
+        <path d="M1050 706 C 1052 692 1060 684 1070 680"/>
+      </g>
+      <g>
+        <circle cx="178" cy="660" r="7" fill="#f2a7a0"/>
+        <circle cx="178" cy="660" r="2.5" fill="#f7d774"/>
+        <circle cx="1070" cy="678" r="7" fill="#f2c14e"/>
+        <circle cx="1070" cy="678" r="2.5" fill="#e27a4a"/>
+        <circle cx="268" cy="722" r="5" fill="#f2a7a0"/>
+        <circle cx="960" cy="730" r="5" fill="#e9e2c6"/>
+      </g>
+    </g>
+  </svg>
+</main>
+</body>
+</html>
