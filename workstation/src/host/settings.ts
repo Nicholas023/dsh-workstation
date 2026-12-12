@@ -8,14 +8,26 @@
  * @module dsh-workstation/host/settings
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { DEFAULT_AUTO_INIT_MAX_BYTES, DEFAULT_AUTO_INIT_MAX_FILES } from './git.ts'
 import type { WorkstationSettings } from '../shared/types.ts'
+
+/**
+ * Default workspace root for a fresh install.
+ *
+ * The main session browses projects from here instead of the data directory. Windows keeps the
+ * documented `D:\DSH-Files-v2` location; on POSIX hosts the same name lives under the home
+ * directory, because `SettingsStore.save` rejects a root that is not absolute there.
+ */
+export const DEFAULT_WORKSPACE_ROOT = process.platform === 'win32'
+  ? 'D:\\DSH-Files-v2'
+  : resolve(homedir(), 'DSH-Files-v2')
 
 /** Default settings; the model routes stay blank until the user completes onboarding. */
 export const DEFAULT_SETTINGS: WorkstationSettings = {
   // The main session browses projects from here instead of the data directory.
-  workspaceRoot: 'D:\\DSH-Files-v2',
+  workspaceRoot: DEFAULT_WORKSPACE_ROOT,
   roles: {
     main: { model: { provider: '', model: '' } },
     worker: { model: { provider: '', model: '' } },
