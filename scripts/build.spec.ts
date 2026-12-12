@@ -6,12 +6,10 @@ import { buildGates, parseBuildArguments } from './build.ts'
 const root = resolve(import.meta.dirname, '..')
 
 const artifactGraph = {
-  'native': [],
   'host-typert': [],
-  'host-src': ['native', 'host-typert'],
+  'host-src': ['host-typert'],
   'host-bundle': ['host-src'],
-  'desktop-bundle': ['host-bundle'],
-  'client-src': ['desktop-bundle'],
+  'client-src': ['host-bundle'],
   'client-bundle': ['client-src'],
   'web': ['client-bundle'],
 }
@@ -85,7 +83,7 @@ describe('repository build steps', () => {
     }
   })
 
-  it('finishes Host and Desktop readers before Client compilation rewrites shared outputs', () => {
+  it('finishes the Host bundle before Client compilation rewrites shared outputs', () => {
     expect(graph(buildGates(root, 'artifacts'))).toEqual(artifactGraph)
   })
 

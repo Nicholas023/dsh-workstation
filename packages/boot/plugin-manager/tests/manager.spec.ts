@@ -4,7 +4,7 @@ import { realpath } from 'node:fs/promises'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { Socket } from 'node:net'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execa } from 'execa'
@@ -27,6 +27,24 @@ import * as githubConnection from '../src/github-connection.ts'
 import * as gitTransport from '../src/git-transport.ts'
 import { parse, parseDocument } from 'yaml'
 import { isolateGitCommandLineConfig } from './git-environment.ts'
+
+/**
+ * Resolve the workspace's pnpm JavaScript entry for subprocess-driven install cases.
+ *
+ * The manager tests run pnpm with the current Node so they exercise a real install
+ * without a shell shim. The entry used to be read from `apps/desktop`, which this
+ * fork removed; walking up to the workspace `node_modules` keeps the same behavior
+ * for both the repository and a deployed checkout.
+ * @returns Absolute path of pnpm's `.cjs` entry.
+ * @throws If no workspace pnpm installation is reachable from this file.
+ */
+function pnpmEntry(): string {
+  for (let directory = dirname(fileURLToPath(import.meta.url)); ; directory = dirname(directory)) {
+    const candidate = join(directory, 'node_modules', 'pnpm', 'bin', 'pnpm.cjs')
+    if (existsSync(candidate)) return candidate
+    if (dirname(directory) === directory) throw new Error('manager.spec: cannot locate the workspace pnpm entry')
+  }
+}
 
 // These cases install through real Git and pnpm, so the host's command-line configuration group must not reach their children.
 let restoreGitCommandLineConfig: () => void
@@ -293,7 +311,7 @@ it('disposal waits for an active GitHub check to stop', async () => {
 
 it.each(['github:acme/connected', 'https://github.com/acme/connected.git', 'git+ssh://git@github.com/acme/connected.git'])(
   'installs %s through real Git and pnpm with private repository SSH fallback', async (spec) => {
-    const pnpm = fileURLToPath(new URL('../../../../apps/desktop/node_modules/pnpm/bin/pnpm.mjs', import.meta.url))
+    const pnpm = pnpmEntry()
     const env = { GIT_CONFIG_GLOBAL: '', GIT_CONFIG_NOSYSTEM: '1' }
     const { manager, dir, connection } = await fixture('startup', false, undefined, {}, {
       command: process.execPath, args: ['--expose-internals', pnpm], env,
@@ -850,10 +868,12 @@ it('runs a real pnpm dependency script only after approval and retry', async () 
   expect(readFileSync(built, 'utf8')).toBe('built')
 })
 
-it('offers approval for a real git-hosted package pnpm refused to prepare', async () => {
+// A real pnpm install of a Git-hosted package runs longer than the 5 s default on a loaded
+// or filtered host, so this integration case owns an explicit budget.
+it('offers approval for a real git-hosted package pnpm refused to prepare', { timeout: 60_000 }, async () => {
   // Both the fixture's Git and the manager's pnpm child read only this empty configuration.
   const env = { GIT_CONFIG_GLOBAL: '', GIT_CONFIG_NOSYSTEM: '1' }
-  const pnpm = fileURLToPath(new URL('../../../../apps/desktop/node_modules/pnpm/bin/pnpm.mjs', import.meta.url))
+  const pnpm = pnpmEntry()
   const { manager, dir, profile } = await fixture('startup', false, undefined, {}, { command: process.execPath, args: ['--expose-internals', pnpm], env })
   const repository = join(profile.cwd, 'repository')
   mkdirSync(repository)
@@ -1501,7 +1521,7 @@ it('applies watched configuration while pnpm installation is still running', asy
 })
 
 it('installs and removes with the bundled pnpm when PATH contains no pnpm', async () => {
-  const pnpm = fileURLToPath(new URL('../../../../apps/desktop/node_modules/pnpm/bin/pnpm.mjs', import.meta.url))
+  const pnpm = pnpmEntry()
   const { manager, dir } = await fixture('startup', false, undefined, { pnpmCommand: 'must-not-be-used' }, {
     command: process.execPath, args: ['--expose-internals', pnpm], env: { PATH: '', ELECTRON_RUN_AS_NODE: '1' },
   })
@@ -2400,7 +2420,7 @@ it('lists a copy pinned to a Git commit for an update and refuses to list its ve
   expect(view).not.toHaveBeenCalled()
 })
 
-it('updates a Git copy by removing it and installing the expected package from another commit with its selection', async () => {
+it('updates a Git copy by removing it and installing the expected package from another commit with its selection', { timeout: 60_000 }, async () => {
   const { ctx, manager, dir, bundle } = await fixture()
   const view = viewAnswers(extraRegistry)
   installedFromGit(dir)

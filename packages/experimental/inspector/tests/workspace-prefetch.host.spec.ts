@@ -12,9 +12,11 @@ function manifest(path: string): Manifest {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')) as Manifest
 }
 
-it('installs workspace Git hooks without prefetching DevTools', () => {
+it('keeps workspace install free of Git hooks and DevTools prefetching', () => {
+  // The fork dropped lefthook and `scripts/install-lefthook.mjs`; install must not
+  // reintroduce a lifecycle hook that fetches or wires tooling implicitly.
   const root = manifest('../../../../package.json')
-  expect(root.scripts?.postinstall).toBe('node scripts/install-lefthook.mjs')
+  expect(root.scripts?.postinstall).toBeUndefined()
   expect(root.scripts?.['prefetch:devtools']).toBeUndefined()
 })
 

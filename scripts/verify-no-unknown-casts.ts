@@ -68,6 +68,10 @@ export function findUnknownCasts(file: string, text: string): UnknownCast[] {
 function isSource(file: string): boolean {
   return /\.(?:[cm]?[jt]s|[jt]sx)$/u.test(file)
     && !file.startsWith('vendor/')
+    // `reference/` is an unbuilt upstream snapshot and `workstation/` is the fork's own
+    // workbench surface, type-checked by its own strict tsconfig instead of this inventory.
+    && !file.startsWith('reference/')
+    && !file.startsWith('workstation/')
     && !file.startsWith('.agents/notes/archived/')
 }
 
@@ -88,7 +92,9 @@ export function scanUnknownCasts(repoRoot: string): UnknownCast[] {
     if (stat?.isSymbolicLink()) throw new Error(`verify-no-unknown-casts: source symlink is unsupported: ${file}`)
     return stat?.isFile() === true
   })
-  for (const area of ['packages/', 'apps/', 'scripts/', 'website/']) {
+  // The fork keeps packages/, apps/, and scripts/; the upstream documentation site and
+  // native addon trees are gone, so requiring them would fail discovery on every checkout.
+  for (const area of ['packages/', 'apps/', 'scripts/']) {
     if (!present.some(file => file.startsWith(area))) {
       throw new Error(`verify-no-unknown-casts: source discovery omitted ${area}`)
     }

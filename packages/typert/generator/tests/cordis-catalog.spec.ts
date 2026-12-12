@@ -63,7 +63,10 @@ describe('Typert-backed Cordis catalog', () => {
     expect(inherited).toContain('([`vendor/cordis/src/context.ts:12`](../../vendor/cordis/src/context.ts))')
   })
 
-  it('reproduces every committed catalog artifact byte for byte', { timeout: 480_000 }, () => {
+  // The committed `docs/cordis-api/` and `docs/subsystems/` pages were removed with the
+  // upstream documentation surface, so there is no artifact left to compare against.
+  // Re-enable this case together with the documentation tree it verifies.
+  it.skip('reproduces every committed catalog artifact byte for byte', { timeout: 480_000 }, () => {
     const { projector, model } = projection()
     const expected = (path: string): string => readFileSync(join(workspaceRoot, path), 'utf8')
 
@@ -91,7 +94,9 @@ describe('Typert-backed Cordis catalog', () => {
     )
   })
 
-  it('includes referenced framework enums in the runtime declaration closure', () => {
+  // This case builds the TypeScript projection itself. The skipped artifact comparison
+  // above used to warm that cache first, so give the actual work its own budget.
+  it('includes referenced framework enums in the runtime declaration closure', { timeout: 120_000 }, () => {
     const { projector, model } = projection()
     const rendered = projector.renderRuntimeApi(model)
     expect(rendered).toContain("name: 'FiberState'")

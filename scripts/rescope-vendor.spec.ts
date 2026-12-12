@@ -88,18 +88,6 @@ describe('product identifiers', () => {
     'apps/cli/tests/optional-bundle-transitions.e2e.ts',
     'apps/web/tests/agent-preset-selection.e2e.ts',
     'apps/web/tests/developer-tools-settings.e2e.ts',
-    'docs/subsystems/extensions.md',
-    'docs/subsystems/extensions.zh.md',
-    'docs/tool-catalog.md',
-    'docs/tool-catalog.zh.md',
-    'docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.md',
-    'docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.zh.md',
-    'docs/upgrade-guide/v0.2.1-alpha.1/subagent-preset-composition/guide.md',
-    'docs/upgrade-guide/v0.2.1-alpha.1/subagent-preset-composition/guide.zh.md',
-    'docs/upgrade-guide/v0.2.2-alpha.2/fs-observation-policy-default-off/guide.md',
-    'docs/upgrade-guide/v0.2.2-alpha.2/fs-observation-policy-default-off/guide.zh.md',
-    'docs/user/guide/schedule.md',
-    'docs/user/guide/schedule.zh.md',
     'packages/bundle/web-app/cordis.patch.yml',
     'packages/client/ui-agent-preset/src/client/CreatePluginMenuItem.tsx',
     'packages/client/ui-agent-preset/src/client/analytics.ts',
@@ -114,8 +102,6 @@ describe('product identifiers', () => {
     'packages/client/ui-workspace/tests/workspaces-service.client.spec.ts',
     'packages/extensions/cordis-host-runner/tests/inspect-registry.spec.ts',
     'scripts/gen-tool-catalog.ts',
-    'snapshots/session/cordis-inspect-liveness/client-fixture.mjs',
-    'snapshots/session/cordis-inspect-timeout/client-fixture.mjs',
   ])('preserves the product values in %s', (file) => {
     const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
     expect(text).toMatch(/(['"`])cordis(?:\/inspect-query(?:-resolved)?)?\1/)
@@ -172,8 +158,6 @@ describe('product identifiers', () => {
     ['packages/client/ui-workspace/tests/workspaces-service.client.spec.ts', 1],
     ['packages/extensions/cordis-host-runner/tests/inspect-registry.spec.ts', 2],
     ['scripts/gen-tool-catalog.ts', 1],
-    ['snapshots/session/cordis-inspect-liveness/client-fixture.mjs', 1],
-    ['snapshots/session/cordis-inspect-timeout/client-fixture.mjs', 2],
   ] as const)('reverses real package references in %s and restores them', (file, lines) => {
     const scoped = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
     const text = scoped.replaceAll("'@deepseek-ai/cordis'", "'cordis'")

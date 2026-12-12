@@ -236,7 +236,9 @@ describe('unknown assertion source discovery', () => {
     expect(verifyNoUnknownCasts(root)).toBe(0)
   })
 
-  it.each(['packages', 'apps', 'scripts', 'website'])('rejects discovery missing %s', (area) => {
+  // The fork keeps packages/, apps/, and scripts/; the documentation site tree is gone,
+  // so discovery no longer requires it.
+  it.each(['packages', 'apps', 'scripts'])('rejects discovery missing %s', (area) => {
     const root = fixture()
     unlinkSync(join(root, `${area}/seed.ts`))
     expect(() => verifyNoUnknownCasts(root)).toThrow(`source discovery omitted ${area}/`)
@@ -244,7 +246,7 @@ describe('unknown assertion source discovery', () => {
 
   it('rejects an empty source corpus', () => {
     const root = fixture()
-    for (const area of ['packages', 'apps', 'scripts', 'website']) unlinkSync(join(root, `${area}/seed.ts`))
+    for (const area of ['packages', 'apps', 'scripts']) unlinkSync(join(root, `${area}/seed.ts`))
     expect(() => verifyNoUnknownCasts(root)).toThrow(/source discovery omitted/u)
   })
 
