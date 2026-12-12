@@ -107,7 +107,7 @@ export function workerTools(kit: ToolKit): readonly ToolDefinition[] {
 
     kit.define({
       name: 'ask_main',
-      description: '向主会话提问并阻塞任务：写入一条 blocked 汇报、把任务推进到 blocked，并唤醒主会话。只有 running 任务可以使用；不要在能自行验证的地方提问。',
+      description: '向主会话发送消息/提问。running 任务会把任务推进到 blocked 并唤醒主会话；其他状态只投递消息，不改变任务状态。不要在能自行验证的地方提问。',
       schema: z.strictObject({
         question: z.string().min(1).describe('要问用户的具体问题，必须是可以直接回答的决策点'),
         context: z.string().min(1).optional().describe('可选背景：已经试过什么、为什么无法自行决定'),
@@ -117,13 +117,17 @@ export function workerTools(kit: ToolKit): readonly ToolDefinition[] {
         if (task === undefined) {
           return kit.fail('no_task', '当前会话不是任何任务的 worker 会话；ask_main 只能在任务 worker 会话里调用')
         }
+        const message = args.context === undefined ? args.question : `${args.question}\n\n上下文：${args.context}`
         if (task.state !== RUNNING) {
-          return kit.fail('invalid_state', `任务 ${task.id} 当前是 ${task.state}；只有 running 可以提问`)
+          // 任务不在执行中：仍然把问题送到主会话，但不改状态、不写 blocked 汇报；
+          // 否则会破坏已提交/验收中的状态机。
+          await kit.sessions.wakeMain(`任务 ${task.id}（${task.state}）询问：${message}`)
+          return { ok: true, state: task.state, mode: 'message_only' }
         }
         const report: TaskReport = {
           at: new Date().toISOString(),
           kind: 'blocked',
-          summary: args.context === undefined ? args.question : `${args.question}\n\n上下文：${args.context}`,
+          summary: message,
           artifacts: [],
           verification: [],
           question: args.question,
@@ -131,7 +135,7 @@ export function workerTools(kit: ToolKit): readonly ToolDefinition[] {
         kit.tasks.ledger.appendReport(task.id, report)
         const row = kit.tasks.move(task.id, 'ask_main')
         await kit.sessions.wakeMain(`任务 ${task.id} 需要决策：${args.question}`)
-        return { ok: true, state: row.state }
+        return { ok: true, state: row.state, mode: 'blocked' }
       },
     }),
   ]
