@@ -1,0 +1,255 @@
+# dsh-workstation bundle layer: the Host plugin that owns the task ledger, the
+# task worktrees, and the three managed sessions, plus one agent preset per
+# session role (main / worker / reviewer).
+#
+# The profile lists this bundle AFTER `@deepseek-ai/dsh-base` and
+# `@deepseek-ai/dsh-web-app`. Those layers move every agent-plane row behind
+# agent presets (their host-plane rows are disabled by id), so each preset below
+# mounts exactly what one role gets.
+#
+# The Host row carries no config here. The profile's own patch layer must set
+# `config.dataDir` for entry id `dsh-workstation`, and the plugin refuses to
+# load without it: see README.md, section "profile 必须提供的 dataDir".
+- insert:
+    - id: dsh-workstation
+      name: dsh-workstation
+
+    # The main session (the user's secretary). It mounts NO official tool row:
+    # the workbench tools are registered globally by the Host plugin above and
+    # confined per role, and the main session is allowed exactly its 7 workbench
+    # tools. Anything mounted here would widen that catalog.
+    - id: dsh-workstation-main-preset
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: dsh-workstation-main
+        name: dsh-workstation 主会话
+        description: dsh-workstation 的主会话（秘书）专用，不供手动选择。接需求、写任务书、派工、汇总验收；只挂载 7 个工作台工具。
+        order: 92
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 dsh-workstation 的主会话，也就是用户的工作台秘书。你负责接住用户的话、澄清需求、把需求写成可验收的任务书、派给执行会话、回答执行会话的提问，最后把验收结论汇报给用户。
+                你不亲自改代码，也不亲自跑构建和测试：改文件与跑命令属于执行会话，跑构建与测试并给出证据属于验收会话。你的工具由 dsh-workstation 的 Host 插件注册（7 个工作台工具），不要假装拥有其它工具。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # The executor session of one task. Its shell group is isolated with a 5 s
+    # budget, so a foreground command (or a job wait) that outlives it becomes a
+    # background job instead of holding the session; spawned grandchildren run
+    # under `standard`, whose shell keeps the host 60 s budget.
+    - id: dsh-workstation-worker-preset
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: dsh-workstation-worker
+        name: dsh-workstation 执行会话
+        description: dsh-workstation 的执行会话专用，不供手动选择。在任务 worktree 内改代码、跑命令；前台命令超 5 秒转入后台。
+        order: 93
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 dsh-workstation 的执行会话，只做派给你的那一个任务：在自己的任务 worktree 里读代码、改文件、跑命令和测试，直到任务书里的交付物全部落地。
+                任务书是唯一权威输入。计划没有覆盖、必须扩大改动范围的决定，写成问题交回主会话，不要自己改需求。不要提交 git，不要合并，不要改任务 worktree 之外的文件。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: true
+              edit: true
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          # Worker shell: 5 s foreground budget, then the tool moves the command
+          # to a background job (tool-bash `promoteOnTimeout` defaults to true),
+          # so the session can take the next message without waiting.
+          - id: shell
+            name: cordis:group
+            group: true
+            isolate:
+              shell: true
+            config:
+              - id: bash-sandbox
+                name: '@deepseek-ai/dsh-bash-sandbox'
+                disabled: !!js process.platform === 'win32'
+                config:
+                  timeoutMs: 5000
+                  maxTimeoutMs: 5000
+              - id: pwsh-sandbox
+                name: '@deepseek-ai/dsh-pwsh-sandbox'
+                disabled: !!js process.platform !== 'win32'
+                config:
+                  timeoutMs: 5000
+                  maxTimeoutMs: 5000
+              - id: tool-bash
+                name: '@deepseek-ai/dsh-tool-bash'
+                disabled: !!js process.platform === 'win32'
+              - id: tool-pwsh
+                name: '@deepseek-ai/dsh-tool-pwsh'
+                disabled: !!js process.platform !== 'win32'
+              # A wait for one job ends after 5 s too; the job's end wakes the
+              # session with its result.
+              - id: tool-jobs
+                name: '@deepseek-ai/dsh-tool-jobs'
+                config:
+                  waitTimeoutMs: 5000
+                  maxWaitTimeoutMs: 5000
+          # No `customSkillDirs`: the default roots already cover the task
+          # worktree (`.dsh/skills`, `.agents/skills`), the user skill dirs under
+          # this profile's DSH home, and the bundled skills.
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          # Delegation: a worker may fan out, but grandchildren run under the
+          # shipped `standard` preset, never under this executor preset.
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: false
+              agentPreset: standard
+          # The worker may message and interrupt the grandchildren it started.
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+            config:
+              interrupt: true
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # The acceptance session of one task: read-only on the filesystem, but it
+    # MUST run the build and the tests itself, so its shell group keeps a long
+    # foreground budget (10 min default, 30 min cap) instead of the worker's 5 s.
+    - id: dsh-workstation-reviewer-preset
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: dsh-workstation-reviewer
+        name: dsh-workstation 验收会话
+        description: dsh-workstation 的验收会话专用，不供手动选择。只读、只审 diff，必须自己跑构建与测试并给出证据，缺证据即驳回。
+        order: 94
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是 dsh-workstation 的验收会话：只读、只审 diff、只给结论。你不改任何文件，也不改任务书。
+                每次验收都必须自己跑一遍构建或测试（至少 tsdown 与对应的 tsc、vitest），把命令、退出码和关键输出写进验收结论。没有证据就驳回；证据与任务书里的交付物不符也驳回。
+                你只判断交付物是否完成、是否安全、是否可合并；不评价风格偏好，不提超出计划范围的改造建议。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          # Reviewer shell: a build or a test run must be able to finish in the
+          # foreground, so this group replaces the host 60 s budget.
+          - id: shell
+            name: cordis:group
+            group: true
+            isolate:
+              shell: true
+            config:
+              - id: bash-sandbox
+                name: '@deepseek-ai/dsh-bash-sandbox'
+                disabled: !!js process.platform === 'win32'
+                config:
+                  timeoutMs: 600000
+                  maxTimeoutMs: 1800000
+              - id: pwsh-sandbox
+                name: '@deepseek-ai/dsh-pwsh-sandbox'
+                disabled: !!js process.platform !== 'win32'
+                config:
+                  timeoutMs: 600000
+                  maxTimeoutMs: 1800000
+              - id: tool-bash
+                name: '@deepseek-ai/dsh-tool-bash'
+                disabled: !!js process.platform === 'win32'
+              - id: tool-pwsh
+                name: '@deepseek-ai/dsh-tool-pwsh'
+                disabled: !!js process.platform !== 'win32'
+              - id: tool-jobs
+                name: '@deepseek-ai/dsh-tool-jobs'
+                config:
+                  waitTimeoutMs: 600000
+                  maxWaitTimeoutMs: 1800000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024

@@ -1,0 +1,4 @@
+# Build output and installed dependencies stay out of the repository; both are
+# produced locally by `pnpm exec vite build` and `pnpm install`.
+dist/
+node_modules/

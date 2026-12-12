@@ -1,0 +1,17 @@
+{
+  "name": "dsh-workstation-demo-plugin",
+  "version": "0.0.0",
+  "private": true,
+  "description": "dsh-workstation 的示例插件：演示第三方插件工具如何安装、默认被挡在角色会话之外，并在用户显式授权后进入指定角色。",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  }
+}

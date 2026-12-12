@@ -1,14 +1,36 @@
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { globSync } from 'node:fs'
 import { defineConfig } from 'tsdown'
-// `?raw` imports a file as its text, as Vite and vitest do; tsdown refuses `.css` ids without @tsdown/css, so this loads them.
-const raw = { name: 'raw',
-  resolveId: (source: string, importer?: string) => source.endsWith('?raw') && importer ? resolve(dirname(importer), source) : undefined,
-  load: (id: string) => id.endsWith('?raw') ? { code: `export default ${JSON.stringify(readFileSync(id.slice(0, -4), 'utf8'))}`, moduleType: 'js' as const }
-    : undefined }
-export default defineConfig([
-  { entry: { index: 'src/index.ts', 'github-watch': 'src/sources/github.ts', 'feishu-watch': 'src/sources/feishu.ts' }, outDir: 'lib', format: 'esm', fixedExtension: false, platform: 'node', target: 'es2024', dts: true, clean: true, deps: { neverBundle: [/^@deepseek-ai\//, 'zod', 'proper-lockfile'] } },
-  { entry: { client: 'src/client/index.tsx' }, outDir: 'lib', format: 'cjs', platform: 'browser', dts: false, clean: false, plugins: [raw],
-    deps: { neverBundle: ['react', 'react/jsx-runtime', 'react-dom'] },
-    outputOptions: { entryFileNames: 'client.js', banner: 'window.__ModuleLoader__.load({ id: "dsh-superagent", factory: (require) => {', footer: 'return module.exports; } });', intro: 'var module = { exports: {} }; var exports = module.exports;' } },
-])
+import { decoratorPlugin } from './packages/typert/generator/lib/types/tsdown-plugin.js'
+import { workspacePackageGlobs } from './scripts/workspace-package-globs.ts'
+
+function isBuildFaceClient(value: unknown): boolean {
+  if (value === undefined || value === 'host') return false
+  if (value === 'client') return true
+  throw new Error(`tsdown: --env.DSH_BUILD_FACE must be host or client, received ${String(value)}`)
+}
+
+/**
+ * The ordinary workspace build consumes JavaScript emitted by the Host
+ * TypeScript project after source-only Typert generation. The Client pass selects packages that
+ * declare a browser bundle and lets their package-local configs emit both
+ * their Node loader entry and browser artifact. `apps/desktop` bundles after
+ * this pass (root package.json `build:lib:host`): its main bundle inlines
+ * workspace devDependencies from their lib/ output, and tsdown builds
+ * workspace members concurrently without ordering them.
+ */
+export default defineConfig(({ env }) => {
+  const client = isBuildFaceClient(env?.DSH_BUILD_FACE)
+  const packages = workspacePackageGlobs(globSync(['vendor/*/package.json', 'packages/*/*/package.json'], { cwd: import.meta.dirname }))
+  return {
+    workspace: [...packages, 'apps/cli', ...client ? [] : ['apps/desktop-host']],
+    entry: client ? '' : ['lib/types/{index,startup}.js'],
+    outDir: 'lib',
+    format: ['esm'],
+    platform: 'node',
+    target: 'es2024',
+    fixedExtension: false,
+    dts: false,
+    clean: false,
+    plugins: client ? [] : [decoratorPlugin()],
+  }
+})
