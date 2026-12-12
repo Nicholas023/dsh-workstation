@@ -11,7 +11,8 @@ import { readPluginMeta } from '../packages/boot/app-boot/src/package-meta.ts'
 import { bundlePatchPaths, composeEntries, initProfile, readProfileManifest } from '../packages/boot/app-boot/src/profile.ts'
 import { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '../packages/util/official-bundles/src/bundles.ts'
 import type { DshBundleManifest } from '../packages/util/package-manifest/src/types.ts'
-import { createPluginProfile } from '../apps/desktop/src/project-manager.ts'
+/** 按 web 模板初始化 profile；原本复用已删除的 Desktop 封装，实现与之一致。 */
+const createPluginProfile = (projectDir: string): void => { initProfile(projectDir, PROFILE_TEMPLATES.web!.bundles) }
 
 const root = resolve(import.meta.dirname, '..')
 

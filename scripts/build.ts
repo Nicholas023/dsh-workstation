@@ -72,7 +72,7 @@ export function parseBuildArguments(args: readonly string[]): BuildArguments {
 /**
  * Construct the build steps of one scope as a gate dependency graph.
  * Artifact steps generate Typert from source before Host compilation, then bundle Host,
- * Desktop, and Client artifacts before Web. Native output also precedes Host compilation.
+ * Host and Client artifacts before Web.
  * The typecheck scope generates Typert before compiling Host and Client packages; it writes no
  * bundle. In complete and typecheck scopes each aggregate check waits only for its own face's
  * package compilation; alone, the
@@ -95,9 +95,8 @@ export function buildGates(
   const env = { ...environment }
   const gates: Gate[] = []
   if (scope === 'complete' || scope === 'artifacts') {
-    gates.push(pnpmGate('native', 'native addon', ['run', 'build:native-system'], [], env))
     for (const step of libraryBuildSteps(root, 'all')) {
-      gates.push(libraryGate(step, step.id === 'host-src' ? ['native', ...step.needs] : step.needs, env))
+      gates.push(libraryGate(step, step.needs, env))
     }
     gates.push(pnpmGate('web', 'Web build', ['run', 'build:web'], ['client-bundle'], env))
   }

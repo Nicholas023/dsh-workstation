@@ -60,7 +60,7 @@ throw new ArchiveError('archive entry is missing', 'ARCHIVE_ENTRY_NOT_FOUND')
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [工具子系统](../../../docs/subsystems/tools.zh.md) — 注册表如何根据抛出的 `HarnessError` 记录 `ToolErrorInfo`。
+- 工具子系统 — 注册表如何根据抛出的 `HarnessError` 记录 `ToolErrorInfo`。
 - [错误处理规则](../../../.agents/skills/dsh-error-handling/SKILL.md) — 何时必须抛出 `HarnessError`。
 
 -----

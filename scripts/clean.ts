@@ -105,7 +105,6 @@ export class RepositoryCleaner {
     const canonicalRoot = await realpath(this.root)
 
     await this.addIfPresent(targets, join(this.root, '.dsh-build'), canonicalRoot)
-    await this.addIfPresent(targets, join(this.root, 'apps/desktop/.desktop-build'), canonicalRoot)
     // The CLI package's documentation copy: `prepack` writes it, `postpack` removes it.
     await this.addIfPresent(targets, join(this.root, 'apps/cli/docs'), canonicalRoot)
 
@@ -114,11 +113,6 @@ export class RepositoryCleaner {
     for (const entry of await readdir(this.root, { withFileTypes: true })) {
       if (entry.isFile() && entry.name.endsWith('.tsbuildinfo')) targets.add(join(this.root, entry.name))
     }
-    await this.addIfPresent(
-      targets,
-      join(this.root, 'native/system/tsconfig.tsbuildinfo'),
-      canonicalRoot,
-    )
 
     // The root project-reference graph is the source of truth for live build targets.
     // Each emitting project declares lib/types as outDir; its parent lib also owns
@@ -175,7 +169,6 @@ export class RepositoryCleaner {
     const outputs = new Set<string>()
     const pending = [join(this.root, 'tsconfig.json')]
     const visited = new Set<string>()
-    const nativeEntryOutput = join(this.root, 'native/system/packages/entry/lib')
 
     while (pending.length > 0) {
       const nextConfigPath = pending.pop()
@@ -187,11 +180,7 @@ export class RepositoryCleaner {
       const parsed = parseConfig(configPath)
       if (parsed.options.outDir !== undefined) {
         const typesDirectory = resolve(parsed.options.outDir)
-        const outputDirectory = basename(typesDirectory) === 'types'
-          ? dirname(typesDirectory)
-          : typesDirectory === nativeEntryOutput
-            ? typesDirectory
-            : undefined
+        const outputDirectory = basename(typesDirectory) === 'types' ? dirname(typesDirectory) : undefined
         if (outputDirectory === undefined) {
           throw new Error(`clean: expected TypeScript outDir to end in /types: ${repositoryPath(this.root, typesDirectory)}`)
         }

@@ -111,7 +111,7 @@ The detail page reads the effective default (`selectedDefault ?? default`) from 
 - [macOS provider](../cua-macos/README.md)
 - [Object interfaces](src/types.ts)
 - [Scoped surfaces and keyboard input](../../../.agents/notes/implemented/architecture/2026-11-05-cua-scoped-surfaces-and-input.md)
-- [Consent storage migration](../../../docs/upgrade-guide/v0.2.1-rc.2/cua-consent-storage/guide.md)
+- Consent storage migration
 
 -----
 

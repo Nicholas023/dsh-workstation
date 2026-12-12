@@ -61,7 +61,7 @@
     "@deepseek-ai/dsh-util-crypto": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/dsh-win32-process": "workspace:*",
-    "@deepseek-ai/node-addon-system": "workspace:~",
+    "@deepseek-ai/node-addon-system": "~0.1.2",
     "@deepseek-ai/schemastery": "workspace:~"
   }
 }

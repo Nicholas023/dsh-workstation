@@ -239,7 +239,7 @@ describe('the shipped dsh-doc skill', () => {
     expect(run('upgrading.md')).toBe('3 ## v2.0.0\n6 ## v1.0.0\n')
   })
 
-  // Desktop's real Electron and archive run in apps/desktop/tests/installed-docs-asar.built.e2e.ts.
+  // The real Electron and archive path lives outside this fork; only the composed skill set is asserted here.
   it.skipIf(spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0']).status !== 0)('documents a PowerShell process form that waits for the runtime', (test) => {
     const install = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-doc-pwsh-')))
     test.onTestFinished(() => { rmSync(install, { recursive: true, force: true }) })

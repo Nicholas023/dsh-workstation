@@ -46,7 +46,7 @@
     "@deepseek-ai/dsh-sandbox-local": "workspace:*",
     "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/node-addon-system": "workspace:~",
+    "@deepseek-ai/node-addon-system": "~0.1.2",
     "@deepseek-ai/dsh-session-projection": "workspace:*"
   }
 }

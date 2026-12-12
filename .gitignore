@@ -1,8 +1,5 @@
 CLAUDE.local.md
 .env
-apps/desktop/.env.windows
-apps/desktop/.env.macos
-apps/desktop/*.p12
 node_modules/
 lib/
 *.tsbuildinfo
@@ -38,17 +35,13 @@ tmp/
 .DS_Store
 .idea
 mise.toml
+# Single-executable packaging output (kept for the retained CLI tooling).
 dist-exe/
 /dist/
-apps/desktop/.desktop-build/
-python/sdk-runtime/src/deepseek_harness_runtime/runtime/
-python/**/__pycache__/
-python/**/.pytest_cache/
 packages/**/__pycache__/
 apps/web/dist/
 apps/cli/docs/
 .artifacts/
-.dsh-build/
 .dsh-report/
 .ui-review/
 .playwright-mcp/
@@ -57,7 +50,3 @@ apps/cli/docs/
 worktrees/
 .agents/worktrees/
 .typert-*/
-native/system/test/bin/
-
-# Generated company-signed CUA release record.
-/packages/experimental/cua-macos/cua-helper.json

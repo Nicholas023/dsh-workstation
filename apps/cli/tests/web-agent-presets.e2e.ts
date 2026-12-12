@@ -23,7 +23,9 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bundlePatchPaths, composeEntries } from '@deepseek-ai/dsh-app-boot'
-import { createPluginProfile } from '../../desktop/src/project-manager.ts'
+import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+/** 按 web 模板初始化 profile；原先复用 Desktop 的同名封装。 */
+const createPluginProfile = (projectDir: string): void => { initProfile(projectDir, PROFILE_TEMPLATES.web!.bundles) }
 /** Profile entry ids whose volatile fields these scenarios edit through Settings. */
 const SETTINGS_NAMESPACE = 'agent-preset-registry'
 const SUBAGENT_MODEL_SELECTION_SETTINGS_NAMESPACE = 'subagent-model-selection-settings'

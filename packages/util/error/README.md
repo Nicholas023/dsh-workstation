@@ -60,7 +60,7 @@ Assign `this.name` a string literal in a subclass constructor when a bundler cou
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [Tools subsystem](../../../docs/subsystems/tools.md) — how the registry records `ToolErrorInfo` from a thrown `HarnessError`.
+- Tools subsystem — how the registry records `ToolErrorInfo` from a thrown `HarnessError`.
 - [Error-handling rules](../../../.agents/skills/dsh-error-handling/SKILL.md) — when code must throw a `HarnessError`.
 
 -----
