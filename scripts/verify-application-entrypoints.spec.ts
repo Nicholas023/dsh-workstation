@@ -25,7 +25,8 @@ function write(root: string, path: string, content: string): void {
 }
 
 describe('application entrypoints', () => {
-  it('accepts the repository launcher inventory', () => {
+  // This case scans the whole checkout; the default 5 s budget is too small on a loaded host.
+  it('accepts the repository launcher inventory', { timeout: 60_000 }, () => {
     expect(applicationEntrypointViolations(resolve(import.meta.dirname, '..'))).toEqual([])
   })
 

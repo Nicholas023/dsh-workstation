@@ -22,15 +22,15 @@ beforeAll(async () => {
   repositoryRoot = await realpath(repositoryRoot)
   const files = [
     ...globSync('tsconfig*.json', { cwd: sourceRepositoryRoot }),
-    '.oxlintrc.json', '.oxlintrc.staged.json', 'package.json', 'lefthook.yml',
-    'apps', 'native', 'packages', 'python', 'scripts', 'vendor', 'website',
+    '.oxlintrc.json', '.oxlintrc.staged.json', 'package.json',
+    'apps', 'packages', 'scripts', 'vendor',
   ]
   for (const path of files) {
     await cp(join(sourceRepositoryRoot, path), join(repositoryRoot, path), {
       recursive: true,
       async filter(source) {
         if (['node_modules', 'lib', '.typecheck'].includes(basename(source))) return false
-        return (await lstat(source)).isDirectory() || /\.(?:json|[cm]?[jt]sx?)$/u.test(source) || source.endsWith('lefthook.yml')
+        return (await lstat(source)).isDirectory() || /\.(?:json|[cm]?[jt]sx?)$/u.test(source)
       },
     })
   }
@@ -90,7 +90,6 @@ describe('Oxlint executable contract', () => {
       // probe carries the Client suffix to reach the Client aggregate.
       ['client package test', 'packages/client/ui-trajectory/tests', 'tsconfig.client.json', '.client.ts'],
       ['CLI profile test', 'apps/cli/tests/profiles/headless/tests', 'tsconfig.host.json'],
-      ['website', 'website', 'tsconfig.host.json'],
     ] as const
     const source = `export function probePromise(): Promise<void> {
   return Promise.resolve()
@@ -254,11 +253,6 @@ export const longProbe = 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 +
     expect(packageJson.devDependencies).not.toHaveProperty('eslint')
     expect(packageJson.devDependencies).not.toHaveProperty('@typescript-eslint/parser')
     expect(existsSync(join(sourceRepositoryRoot, 'eslint.format.config.mjs'))).toBe(false)
-
-    const lefthook = await readFile(join(repositoryRoot, 'lefthook.yml'), 'utf8')
-    expect(lefthook).toContain('scripts/run-oxlint.ts --config .oxlintrc.staged.json --fix')
-    expect(lefthook).not.toContain('node_modules/.bin/eslint')
-    expect(lefthook).not.toContain('eslint.format.config.mjs')
   })
 
   it('reports an unused suppression', async () => {

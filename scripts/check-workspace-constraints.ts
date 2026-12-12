@@ -32,11 +32,11 @@ import { collectProjectReferenceFaceViolations } from './project-reference-faces
 
 const root = resolve(import.meta.dirname, '..')
 // Publication rules cover these package trees; dependency rules read all pnpm members.
+// `native/` is gone in this fork: `@deepseek-ai/node-addon-system` is installed from npm,
+// so native package directories no longer participate in workspace discovery.
 const workspaceGlobs = [
   { dir: 'vendor', depth: 1 },
   { dir: 'packages', depth: 2 },
-  { dir: 'native', depth: 1 },
-  { dir: 'native/system/packages', depth: 1 },
   { dir: 'apps', depth: 1 },
 ] as const
 const vendoredPackages = new Set([
@@ -75,12 +75,9 @@ const standardReleaseMemberDirectory = new RegExp(
 const desktopApplicationDirectory = 'apps/desktop'
 const localArtifactDirs = new Set(['node_modules'])
 const appPackageFiles: Readonly<Record<string, readonly string[]>> = {
-  // Only `prepack` stages `docs`; every other reader of this directory sees
-  // whatever the checkout holds.
-  '@deepseek-ai/dsh': ['lib/*.js', 'lib/*.js.map', 'lib/types/*.d.ts', 'lib/types/*.d.ts.map', 'docs', 'src'],
-  '@deepseek-ai/dsh-desktop-host': [
-    'lib/index.js', 'lib/cli.js',
-  ],
+  // The CLI no longer stages generated `docs`: the fork dropped the documentation
+  // build that produced `apps/cli/docs/`, so the published payload is source + lib only.
+  '@deepseek-ai/dsh': ['lib/*.js', 'lib/*.js.map', 'lib/types/*.d.ts', 'lib/types/*.d.ts.map', 'src'],
   // The worker-preview surface (dist/preview.html and dist/preview/) backs
   // opt-in experimental packages and is not published.
   '@deepseek-ai/dsh-web-frontend': ['dist', '!dist/preview.html', '!dist/preview', 'src'],
@@ -124,8 +121,10 @@ function readJson(path: string): PackageManifest {
 
 const rootManifest = readJson(join(root, 'package.json'))
 const repositoryVersion = rootManifest.version
-const nativeWorkspaceManifest = readJson(join(root, 'native/system/package.json'))
-const nativeVersion = nativeWorkspaceManifest.version
+// The native addon workspace was removed with the fork's native tree; its published
+// family shared the repository version, so the retained checks keep that invariant
+// without reading a directory that no longer exists.
+const nativeVersion = repositoryVersion
 
 /** Repo-relative dirs holding a package.json, walked to the configured depth. */
 function packageDirs(base: string, depth: number): string[] {
