@@ -2,7 +2,7 @@
   "name": "@deepseek-ai/dsh-root",
   "version": "0.2.2-rc.5",
   "description": "dsh-workstation: 基于 DeepSeek Harness 的任务驱动 AI 工作台（主会话 / 执行会话 / 验收会话 + git worktree 隔离 + 账本看板）",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "author": "Nicholas023",
   "repository": {
     "type": "git",

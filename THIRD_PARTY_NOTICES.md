@@ -5,13 +5,13 @@
 
 # Third-Party Notices
 
-dsh-workstation is licensed under [MIT](LICENSE). It is built on third-party software, listed below. Each project remains under its own license; nothing in this file changes those terms.
+dsh-workstation is distributed under the [GNU Affero General Public License v3.0](LICENSE) for the work created in this repository. Code inherited from DeepSeek Harness stays under MIT (see below), and every other third-party project listed here keeps its own license; nothing in this file changes those terms. Commercial licensing options are described in [`COMMERCIAL-LICENSING.md`](COMMERCIAL-LICENSING.md).
 
 ## Upstream attribution
 
 This repository is a fork of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) at version `0.2.2-rc.5`, used as the source base for `packages/`, `vendor/`, `apps/cli`, and `apps/web`.
 
-- DeepSeek Harness: Copyright (c) 2026 DeepSeek, MIT. The full text is in [`LICENSE`](LICENSE) after the first-party notice.
+- DeepSeek Harness: Copyright (c) 2026 DeepSeek, MIT. The full upstream text is preserved verbatim in [`LICENSES/MIT-DeepSeek-Harness.txt`](LICENSES/MIT-DeepSeek-Harness.txt). That MIT grant is perpetual and cannot be revoked: licensing this fork's own work under AGPL-3.0 does not narrow it, and anyone may still use the upstream-derived code under MIT.
 - Vendored Cordis sources keep their own upstream `LICENSE` files under [`vendor/`](vendor/README.md).
 - Everything under `reference/` is a read-only copy of a third-party project, not part of any build.
 

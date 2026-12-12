@@ -2,7 +2,7 @@
 
 基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的任务驱动 AI 工作台：用「任务书 → 执行 → 验收」三个受管会话来干一件活，而不是在一个会话里把所有事混着干完。
 
-本仓库是 `Nicholas023/dsh-workstation`，一个单机自用的 fork：以 DeepSeek Harness `0.2.2-rc.5` 的源码为基座（MIT），裁掉与工作台无关的上游表面（文档站、Python SDK、Electron 桌面端、性能基准、发布流程等），保留运行与构建必需的 `packages/`、`vendor/`、`apps/cli`、`apps/web`，并在其上加入 `workstation/` 工作系统。
+本仓库是 `Nicholas023/dsh-workstation`，一个单机自用的 fork：以 DeepSeek Harness `0.2.2-rc.5` 的源码为基座（上游 MIT；本仓库原创部分 AGPL-3.0），裁掉与工作台无关的上游表面（文档站、Python SDK、Electron 桌面端、性能基准、发布流程等），保留运行与构建必需的 `packages/`、`vendor/`、`apps/cli`、`apps/web`，并在其上加入 `workstation/` 工作系统。
 
 ---
 
@@ -117,8 +117,8 @@ reference/      参考项目源码，只作阅读，不参与构建
 
 ## 与上游 DSH 的关系
 
-- 本仓库 fork 自 **DeepSeek Harness `0.2.2-rc.5`**，遵循 MIT 许可。
-- 上游代码的版权与许可声明保留在 [`LICENSE`](LICENSE) 与 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 中；`vendor/` 下每个目录都保留自己的上游 `LICENSE`。
+- 本仓库 fork 自 **DeepSeek Harness `0.2.2-rc.5`**：上游基座是 MIT 许可，本仓库原创部分以 AGPL-3.0 发布（见[许可](#许可)）。
+- 上游代码的版权与许可声明保留在 [`LICENSES/MIT-DeepSeek-Harness.txt`](LICENSES/MIT-DeepSeek-Harness.txt)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 中；`vendor/` 下每个目录都保留自己的上游 `LICENSE`。
 - 已裁掉的上游表面：`.github/`、`website/`、`python/`、`native/`、`benchmarks/`、`snapshots/`、`apps/desktop/`、`apps/desktop-host/`、`apps/plugin-market-generator/`，以及只服务这些目录的文档与脚本。
 - 原本由 `native/system` 提供的 `@deepseek-ai/node-addon-system` 改为从 npm 消费同版本发布物；包名 `@deepseek-ai/*` 一律不改，以免打断 workspace 依赖与构建。
 - 本仓库**不跟进上游**，不做合并比对。需要跟随时由仓库所有者明确发起。
@@ -127,10 +127,21 @@ reference/      参考项目源码，只作阅读，不参与构建
 
 ## 许可
 
-MIT。见 [`LICENSE`](LICENSE)。
+本仓库采用 **AGPL-3.0 + 商业许可** 的双授权模式：
+
+| 范围 | 许可 |
+| --- | --- |
+| 本仓库原创部分（`workstation/`、`docs/`、`scripts/` 等） | **AGPL-3.0-only**，全文见 [`LICENSE`](LICENSE) |
+| 上游 DeepSeek Harness 代码（`packages/`、`apps/cli`、`apps/web`） | **MIT**，全文见 [`LICENSES/MIT-DeepSeek-Harness.txt`](LICENSES/MIT-DeepSeek-Harness.txt) |
+
+**不是禁止商用。** AGPL-3.0 允许商业使用，但要求你在分发软件、或把它作为网络服务对外提供时，按 AGPL-3.0 提供完整的对应源码。需要闭源使用、或需要免除 AGPL-3.0 义务的，可以购买商业许可——适用范围、边界与联系方式见 [`COMMERCIAL-LICENSING.md`](COMMERCIAL-LICENSING.md)（联系入口：<https://github.com/Nicholas023>，不公开邮箱）。
+
+上游 DeepSeek Harness 的 MIT 授权不可撤回：本仓库对原创部分改用 AGPL-3.0，不改变、也不削弱任何人按 MIT 使用上游那部分代码的权利。第三方依赖的许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+
+外部贡献：本仓库默认不接受外部 PR，只接受白名单协作者，见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
 ```
-Copyright (c) 2026 Nicholas023
+Copyright (c) 2026 Nicholas023 — AGPL-3.0-only
 Portions derived from DeepSeek Harness, Copyright (c) 2026 DeepSeek, MIT.
 ```
 
@@ -138,8 +149,12 @@ Portions derived from DeepSeek Harness, Copyright (c) 2026 DeepSeek, MIT.
 
 ## dsh-workstation (English)
 
-A task-driven AI workbench built on DeepSeek Harness, forked from `0.2.2-rc.5` (MIT). One long task becomes three supervised sessions — **main** (talks to you, writes the task brief), **worker** (does the work inside its own git worktree), **reviewer** (read-only, reviews the diff and must produce evidence) — coordinated by a task ledger and an eight-column kanban UI that ships as a DSH profile bundle.
+A task-driven AI workbench built on DeepSeek Harness, forked from `0.2.2-rc.5` (the upstream base is MIT; this fork's own work is AGPL-3.0). One long task becomes three supervised sessions — **main** (talks to you, writes the task brief), **worker** (does the work inside its own git worktree), **reviewer** (read-only, reviews the diff and must produce evidence) — coordinated by a task ledger and an eight-column kanban UI that ships as a DSH profile bundle.
 
 Everything not needed by the workbench has been removed from this fork: the documentation site, Python SDK, native addons, Electron desktop app, benchmarks, recorded session snapshots, and the release workflows. The `packages/`, `vendor/`, `apps/cli`, and `apps/web` base is kept intact because the workbench builds and runs on it.
 
 Install with `workstation/scripts/install.ps1`; it stages the runtime under `D:\dsh-workstation\app`, keeps state under `D:\dsh-workstation\data`, and creates desktop and Start Menu shortcuts. `stop.ps1` shuts the server down.
+
+### License
+
+Dual-licensed: **AGPL-3.0-only** for the work created in this repository, plus a **commercial license** for closed-source use. There is no ban on commercial use — AGPL-3.0 permits it, and requires you to provide the corresponding source when you distribute the software or offer it as a network service. The code inherited from DeepSeek Harness stays **MIT** and that grant cannot be revoked. See [`LICENSE`](LICENSE), [`LICENSES/MIT-DeepSeek-Harness.txt`](LICENSES/MIT-DeepSeek-Harness.txt), and [`COMMERCIAL-LICENSING.md`](COMMERCIAL-LICENSING.md) (licensing contact: <https://github.com/Nicholas023>). External pull requests are not accepted by default; see [`CONTRIBUTING.md`](CONTRIBUTING.md).

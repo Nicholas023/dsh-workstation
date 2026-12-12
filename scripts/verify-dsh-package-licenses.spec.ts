@@ -21,14 +21,14 @@ function createWorkspace(): string {
   roots.push(root)
   writeManifest(root, 'package.json', {
     name: '@deepseek-ai/dsh-root',
-    license: 'MIT',
+    license: 'AGPL-3.0-only',
     workspaces: ['apps/*', 'packages/*/*', 'vendor/*'],
   })
   return root
 }
 
 describe('DSH package license gate', () => {
-  it('checks root, unhyphenated CLI, and dsh-prefixed package names while ignoring other families', () => {
+  it('checks dsh-prefixed workspace packages while ignoring other families and the repository root', () => {
     const root = createWorkspace()
     writeManifest(root, 'apps/cli/package.json', { name: '@deepseek-ai/dsh', license: 'MIT' })
     writeManifest(root, 'packages/core/agent/package.json', {
@@ -41,11 +41,21 @@ describe('DSH package license gate', () => {
     })
 
     expect(inspectDshPackageLicenses(root)).toEqual({
-      packageCount: 3,
+      packageCount: 2,
       failures: [
         'packages/core/agent/package.json: @deepseek-ai/dsh-agent must declare "license": "MIT"; found "BSD-3-Clause".',
       ],
     })
+  })
+
+  it('exempts the repository root so it can declare the fork-wide AGPL license', () => {
+    const root = createWorkspace()
+    writeManifest(root, 'packages/core/agent/package.json', {
+      name: '@deepseek-ai/dsh-agent',
+      license: 'MIT',
+    })
+
+    expect(inspectDshPackageLicenses(root)).toEqual({ packageCount: 1, failures: [] })
   })
 
   it('rejects a missing license declaration', () => {
