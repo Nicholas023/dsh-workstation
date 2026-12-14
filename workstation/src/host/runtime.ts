@@ -104,6 +104,10 @@ export class WorkstationRuntime implements WorkstationApi {
   /** Unusable workspace root already reported, so one condition warns once. */
   private warnedWorkspaceRoot?: string
   private lastReminderAt = 0
+  /** Last active stale wake-up; throttles new signatures. */
+  private lastStalePokeAt = 0
+  /** Task id → the state/activity signature already reminded once. */
+  private readonly stalePoked = new Map<string, string>()
   private staleTimer?: NodeJS.Timeout
   private started = false
   /**
@@ -540,13 +544,37 @@ export class WorkstationRuntime implements WorkstationApi {
 
   /** Wake the main session when a task has been waiting too long. */
   private pokeStale(): void {
-    const threshold = Date.now() - this.settingsStore.get().staleTaskMinutes * 60_000
-    const stale = this.tasks.openTasks().filter(task =>
-      (task.state === 'submitted' || task.state === 'blocked' || task.state === 'escalated')
-      && Date.parse(task.lastActivityAt) < threshold)
-    if (stale.length === 0) return
-    const summary = stale.map(task => `${task.id}（${task.state}）`).join('、')
-    void this.sessions.wakeMain(`[异常提醒] 以下任务长时间未推进：${summary}。请检查并决定继续、终止或交给用户。`).catch(() => {})
+    const settings = this.settingsStore.get()
+    const allowed = new Set<TaskState>(settings.staleReminderStates)
+    // An empty whitelist of states is the explicit "do not wake me" switch.
+    if (allowed.size === 0) return
+    const now = Date.now()
+    if (now - this.lastStalePokeAt < settings.staleReminderCooldownMinutes * 60_000) return
+    const whitelist = new Set(settings.staleReminderTaskWhitelist)
+    const threshold = now - settings.staleTaskMinutes * 60_000
+    const open = this.tasks.openTasks()
+    // Drop signatures for tasks that left the open set, so a reused id is not
+    // silently considered already reminded.
+    const openIds = new Set(open.map(task => task.id))
+    for (const id of this.stalePoked.keys()) {
+      if (!openIds.has(id)) this.stalePoked.delete(id)
+    }
+    const due = open.filter(task => {
+      if (!allowed.has(task.state)) return false
+      if (whitelist.size > 0 && !whitelist.has(task.id)) return false
+      if (Date.parse(task.lastActivityAt) >= threshold) return false
+      // One reminder per (task, state, activity) tuple: a task that stays in the
+      // same stalled state is never repeated, while a real transition or new
+      // activity can legitimately remind again.
+      return this.stalePoked.get(task.id) !== `${task.state}:${task.lastActivityAt}`
+    })
+    if (due.length === 0) return
+    for (const task of due) this.stalePoked.set(task.id, `${task.state}:${task.lastActivityAt}`)
+    this.lastStalePokeAt = now
+    const summary = due.map(task => `${task.id}（${task.state}）`).join('、')
+    void this.sessions.wakeMain(
+      `[异常提醒] 以下任务长时间未推进：${summary}。同类停滞只提醒一次；检查后继续、终止或交给用户。`,
+    ).catch(() => {})
   }
 
   /**
