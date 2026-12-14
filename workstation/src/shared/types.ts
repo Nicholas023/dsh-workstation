@@ -186,6 +186,20 @@ export interface WorkstationSettings {
   /** Minutes without task progress before an active wake-up. */
   readonly staleTaskMinutes: number
   /**
+   * Open-task states that may trigger an active stale reminder. Empty disables
+   * active stale reminders; `submitted`/`reviewing` are excluded by default
+   * because the main session cannot advance those states itself.
+   */
+  readonly staleReminderStates: readonly TaskState[]
+  /**
+   * Task-id whitelist for active stale reminders. Empty means every task that
+   * matches {@link staleReminderStates}; a non-empty list restricts reminders
+   * to exactly these tasks.
+   */
+  readonly staleReminderTaskWhitelist: readonly string[]
+  /** Minimum minutes between two active stale reminders. */
+  readonly staleReminderCooldownMinutes: number
+  /**
    * Whether `write_plan` initializes a git repository when the task's
    * `workdir` exists but is not yet inside one.
    *

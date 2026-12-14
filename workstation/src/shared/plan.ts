@@ -330,5 +330,15 @@ export function renderPlanFile(input: {
   const attachmentSection = input.attachments.length === 0
     ? ''
     : `\n\n## 附件\n${input.attachments.map(item => `- [${item.name}](${item.path})`).join('\n')}`
-  return `${frontmatter}\n# ${input.id} ${input.title}\n\n${input.body.trim()}${attachmentSection}\n`
+  // Fixed executor rules live in the file, not only in the dispatch message, so a
+  // resumed, re-briefed, or read-only worker still sees the completion contract.
+  const executorRules = [
+    '\n\n## 执行者须知（系统自动追加）',
+    '',
+    '- 完成任务后，**必须**调用 `report_task(kind="done")` 提交汇报；只发聊天消息不算完成，任务不会进入验收。',
+    '- `done` 汇报要写清交付物（`artifacts`）、验证命令与结果（`verification`）、变更文件或 commit。',
+    '- 未完成、阻塞或失败时，也要调用 `report_task`（`blocked` / `failed`）；需要用户决策时用 `ask_main`，不要静默停住。',
+    '- 进度更新用 `report_task(kind="progress")`，不要等到最后才汇报。',
+  ].join('\n')
+  return `${frontmatter}\n# ${input.id} ${input.title}\n\n${input.body.trim()}${attachmentSection}${executorRules}\n`
 }

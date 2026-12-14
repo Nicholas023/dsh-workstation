@@ -11,7 +11,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { DEFAULT_AUTO_INIT_MAX_BYTES, DEFAULT_AUTO_INIT_MAX_FILES } from './git.ts'
-import type { WorkstationSettings } from '../shared/types.ts'
+import { OPEN_STATES } from '../shared/types.ts'
+import type { TaskState, WorkstationSettings } from '../shared/types.ts'
 
 /**
  * Default workspace root for a fresh install.
@@ -48,6 +49,14 @@ export const DEFAULT_SETTINGS: WorkstationSettings = {
   },
   ledgerReminderMinutes: 10,
   staleTaskMinutes: 30,
+  // Stale wake-ups are opt-in by state: the main session cannot advance
+  // `submitted`/`reviewing` itself, so only states it can act on are eligible.
+  // An empty state list disables active stale reminders entirely.
+  staleReminderStates: ['blocked', 'escalated'],
+  // Empty means "every task matching the state list"; a non-empty list is a
+  // whitelist for exactly those task ids.
+  staleReminderTaskWhitelist: [],
+  staleReminderCooldownMinutes: 60,
   // A workdir outside git is initialized on the first task book instead of
   // asking the user to run `git init`; the ceilings keep an accidental
   // multi-gigabyte or hostile directory from being swept into a baseline commit.
@@ -226,6 +235,65 @@ function validateExtraTools(value: unknown): WorkstationSettings['extraTools'] {
   }
 }
 
+/** Read the reminder-state whitelist, defaulting when the field is absent or invalid. */
+function readReminderStates(value: unknown): readonly TaskState[] {
+  if (!Array.isArray(value)) return DEFAULT_SETTINGS.staleReminderStates
+  const states: TaskState[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string' || !(OPEN_STATES as readonly string[]).includes(entry)) continue
+    const state = entry as TaskState
+    if (!states.includes(state)) states.push(state)
+  }
+  return states
+}
+
+/** Read the task-id whitelist; absent or malformed entries read as "no whitelist". */
+function readTaskWhitelist(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return []
+  const ids: string[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue
+    const id = entry.trim()
+    if (id.length === 0 || ids.includes(id)) continue
+    ids.push(id)
+  }
+  return ids
+}
+
+/** Read a positive integer setting, falling back when the stored value is unusable. */
+function resolvePositiveInteger(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : fallback
+}
+
+/** Validate the reminder-state whitelist before persisting it. */
+function validateReminderStates(value: unknown): readonly TaskState[] {
+  if (!Array.isArray(value)) throw new Error('staleReminderStates 必须是状态数组')
+  const states: TaskState[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string' || !(OPEN_STATES as readonly string[]).includes(entry)) {
+      throw new Error(`staleReminderStates 含未知状态：${JSON.stringify(entry)}`)
+    }
+    const state = entry as TaskState
+    if (!states.includes(state)) states.push(state)
+  }
+  return states
+}
+
+/** Validate the task-id whitelist before persisting it. */
+function validateTaskWhitelist(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) throw new Error('staleReminderTaskWhitelist 必须是任务 id 数组')
+  const ids: string[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string') {
+      throw new Error(`staleReminderTaskWhitelist 只能包含字符串任务 id：${JSON.stringify(entry)}`)
+    }
+    const id = entry.trim()
+    if (id.length === 0) throw new Error('staleReminderTaskWhitelist 不允许空任务 id')
+    if (!ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
 /** Read/write the workstation settings document. */
 export class SettingsStore {
   private readonly path: string
@@ -279,6 +347,18 @@ export class SettingsStore {
     const autoInitMaxFiles = isOmitted(incoming.autoInitMaxFiles)
       ? this.current.autoInitMaxFiles
       : validateAutoInitLimit(incoming.autoInitMaxFiles, 'autoInitMaxFiles')
+    // Reminder controls are also newer than old settings pages: omitted values
+    // keep what the user configured, while supplied lists are validated so a
+    // typo in a state name cannot silently disable or widen the reminder.
+    const staleReminderStates = isOmitted(incoming.staleReminderStates)
+      ? this.current.staleReminderStates
+      : validateReminderStates(incoming.staleReminderStates)
+    const staleReminderTaskWhitelist = isOmitted(incoming.staleReminderTaskWhitelist)
+      ? this.current.staleReminderTaskWhitelist
+      : validateTaskWhitelist(incoming.staleReminderTaskWhitelist)
+    const staleReminderCooldownMinutes = isOmitted(incoming.staleReminderCooldownMinutes)
+      ? this.current.staleReminderCooldownMinutes
+      : validateAutoInitLimit(incoming.staleReminderCooldownMinutes, 'staleReminderCooldownMinutes')
     const stored: WorkstationSettings = {
       ...next,
       workspaceRoot,
@@ -289,6 +369,9 @@ export class SettingsStore {
       autoInitRepo,
       autoInitMaxBytes,
       autoInitMaxFiles,
+      staleReminderStates,
+      staleReminderTaskWhitelist,
+      staleReminderCooldownMinutes,
     }
     this.current = stored
     mkdirSync(dirname(this.path), { recursive: true })
@@ -311,6 +394,9 @@ export class SettingsStore {
       planValidation: patch.planValidation ?? this.current.planValidation,
       ledgerReminderMinutes: patch.ledgerReminderMinutes ?? this.current.ledgerReminderMinutes,
       staleTaskMinutes: patch.staleTaskMinutes ?? this.current.staleTaskMinutes,
+      staleReminderStates: patch.staleReminderStates ?? this.current.staleReminderStates,
+      staleReminderTaskWhitelist: patch.staleReminderTaskWhitelist ?? this.current.staleReminderTaskWhitelist,
+      staleReminderCooldownMinutes: patch.staleReminderCooldownMinutes ?? this.current.staleReminderCooldownMinutes,
       autoInitRepo: patch.autoInitRepo ?? this.current.autoInitRepo,
       autoInitMaxBytes: patch.autoInitMaxBytes ?? this.current.autoInitMaxBytes,
       autoInitMaxFiles: patch.autoInitMaxFiles ?? this.current.autoInitMaxFiles,
@@ -340,6 +426,12 @@ export class SettingsStore {
         planValidation: raw.planValidation ?? DEFAULT_SETTINGS.planValidation,
         ledgerReminderMinutes: raw.ledgerReminderMinutes ?? DEFAULT_SETTINGS.ledgerReminderMinutes,
         staleTaskMinutes: raw.staleTaskMinutes ?? DEFAULT_SETTINGS.staleTaskMinutes,
+        staleReminderStates: readReminderStates(raw.staleReminderStates),
+        staleReminderTaskWhitelist: readTaskWhitelist(raw.staleReminderTaskWhitelist),
+        staleReminderCooldownMinutes: resolvePositiveInteger(
+          raw.staleReminderCooldownMinutes,
+          DEFAULT_SETTINGS.staleReminderCooldownMinutes,
+        ),
         autoInitRepo: resolveAutoInitRepo(raw.autoInitRepo),
         autoInitMaxBytes: resolveAutoInitLimit(raw.autoInitMaxBytes, DEFAULT_SETTINGS.autoInitMaxBytes),
         autoInitMaxFiles: resolveAutoInitLimit(raw.autoInitMaxFiles, DEFAULT_SETTINGS.autoInitMaxFiles),
