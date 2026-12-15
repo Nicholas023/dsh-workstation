@@ -10,12 +10,12 @@
  * Clicking a node opens the board filtered to that state; nothing here can
  * mutate a task.
  */
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { board } from '../api'
 import { stateTone, usePolled } from '../lib'
 import type { TaskState } from '../types'
-import { STATE_LABELS, TRANSITIONS } from '../types'
+import { ALL_STATES, STATE_LABELS, TRANSITIONS } from '../types'
 
 /** One node's placement on the canvas, in pixels. */
 interface NodeBox {
@@ -66,15 +66,16 @@ const EDGE_PATHS: Readonly<Record<string, string>> = {
   'running->blocked': 'M 424 112 Q 396 144 424 176',
   'blocked->running': 'M 456 176 Q 484 144 456 112',
   'running->submitted': 'M 508 84 L 564 84',
+  'rejected->submitted': 'M 744 190 C 700 185 665 150 650 112',
   'submitted->reviewing': 'M 688 84 L 744 84',
   'reviewing->passed': 'M 868 84 L 924 84',
   'reviewing->rejected': 'M 806 112 L 806 176',
   'rejected->running': 'M 760 176 C 700 150 540 150 508 112',
-  'rejected->rejected': 'M 772 232 C 772 262 840 262 840 232',
   'rejected->escalated': 'M 744 204 L 688 204',
   'escalated->running': 'M 598 176 C 590 124 540 120 508 100',
   'passed->done': 'M 986 112 L 986 296',
   'running->failed': 'M 490 112 C 570 170 626 210 626 296',
+  'reviewing->failed': 'M 744 100 C 716 160 720 250 688 296',
 }
 
 /** Where each edge's action name is drawn, in canvas coordinates. */
@@ -85,15 +86,16 @@ const EDGE_LABELS: Readonly<Record<string, { readonly x: number; readonly y: num
   'running->blocked': { x: 392, y: 148, anchor: 'end' },
   'blocked->running': { x: 488, y: 148, anchor: 'start' },
   'running->submitted': { x: 536, y: 76, anchor: 'middle' },
+  'rejected->submitted': { x: 694, y: 146, anchor: 'middle' },
   'submitted->reviewing': { x: 716, y: 76, anchor: 'middle' },
   'reviewing->passed': { x: 896, y: 76, anchor: 'middle' },
   'reviewing->rejected': { x: 794, y: 148, anchor: 'end' },
   'rejected->running': { x: 650, y: 140, anchor: 'middle' },
-  'rejected->rejected': { x: 806, y: 272, anchor: 'middle' },
   'rejected->escalated': { x: 716, y: 196, anchor: 'middle' },
   'escalated->running': { x: 604, y: 128, anchor: 'start' },
   'passed->done': { x: 996, y: 204, anchor: 'start' },
   'running->failed': { x: 634, y: 254, anchor: 'start' },
+  'reviewing->failed': { x: 728, y: 242, anchor: 'end' },
 }
 
 /** One unique legal edge and the actions that realise it. */
@@ -150,7 +152,7 @@ export interface MachinePageProps {
  * @returns the page element.
  */
 export function MachinePage(props: MachinePageProps): ReactElement {
-  const load = useCallback((signal: AbortSignal) => board(null, 300, signal), [])
+  const load = useCallback((signal: AbortSignal) => board(ALL_STATES, 300, signal), [])
   const page = usePolled(load, 3000)
   const edges = useMemo(buildEdges, [])
   const counts = useMemo(() => {
@@ -160,6 +162,7 @@ export function MachinePage(props: MachinePageProps): ReactElement {
     }
     return byState
   }, [page.data])
+  const [focusState, setFocusState] = useState<TaskState | null>(null)
   const states = Object.keys(LAYOUT) as TaskState[]
 
   return (
@@ -167,7 +170,7 @@ export function MachinePage(props: MachinePageProps): ReactElement {
       <header className="page-head">
         <div className="head-main">
           <h1 className="head-title">状态机</h1>
-          <p className="head-sub">只读视图：12 个状态与全部合法流转；箭头上的名字就是推进该边所需的动作。点击节点跳到看板筛选。</p>
+          <p className="head-sub">只读视图：12 个状态与核心合法流转；箭头上的名字就是推进该边所需的动作。点击节点跳到看板筛选。</p>
         </div>
         <div className="kpi-row">
           <div className="kpi"><span className="kpi-value">{states.length}</span><span className="kpi-label">状态</span></div>
@@ -181,7 +184,7 @@ export function MachinePage(props: MachinePageProps): ReactElement {
       <div className="legend">
         <span>节点数字为该状态的任务数（按最近 {page.data?.items.length ?? 0} 条记录统计）</span>
         <span>箭头 = 合法流转，边上是动作名</span>
-        <span>取消 / 终止可从任意未结状态触发，图中不单独连线</span>
+        <span>创建、取消、终止等入口 / 出口动作不画线；图中展示其余合法流转</span>
       </div>
 
       <div className="machine-wrap">
@@ -206,8 +209,10 @@ export function MachinePage(props: MachinePageProps): ReactElement {
                 <path d="M 0 0 L 8 4 L 0 8 z" fill="currentColor" />
               </marker>
             </defs>
-            {edges.map(edge => (
-              <g key={edge.key}>
+            {edges.map(edge => {
+              const focused = focusState !== null && (edge.from === focusState || edge.to === focusState)
+              return (
+              <g key={edge.key} className={focused ? 'machine-edge edge-focus' : 'machine-edge'}>
                 <path
                   d={EDGE_PATHS[edge.key] ?? fallbackPath(edge)}
                   fill="none"
@@ -226,7 +231,8 @@ export function MachinePage(props: MachinePageProps): ReactElement {
                   {edge.actions.join(' / ')}
                 </text>
               </g>
-            ))}
+              )
+            })}
           </svg>
 
           {states.map(state => {
@@ -236,10 +242,14 @@ export function MachinePage(props: MachinePageProps): ReactElement {
               <button
                 key={state}
                 type="button"
-                className={`machine-node tone-${stateTone(state)}`}
+                className={`machine-node tone-${stateTone(state)}${focusState === state ? ' node-focus' : ''}`}
                 style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
                 aria-label={`${STATE_LABELS[state]}，${count} 个任务，点击筛选看板`}
                 onClick={() => { props.onFilter([state]) }}
+                onMouseEnter={() => { setFocusState(state) }}
+                onMouseLeave={() => { setFocusState(current => current === state ? null : current) }}
+                onFocus={() => { setFocusState(state) }}
+                onBlur={() => { setFocusState(current => current === state ? null : current) }}
               >
                 <span className="node-label">{STATE_LABELS[state]}</span>
                 <span className="node-code mono">{state}</span>

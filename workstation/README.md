@@ -8,7 +8,7 @@
 
 | 组成 | 位置 | 职责 |
 | --- | --- | --- |
-| Host 程序 | `src/host/` | 任务库（sqlite 账本 + `tasks/` + `worktrees/`）、三个受管会话（main/worker/reviewer）、工作台工具注册与按角色限制、看板 HTTP API |
+| Host 程序 | `src/host/` | 任务账本、沙箱内任务书/附件/worktrees、三个受管会话、严格路径边界与看板 API |
 | Client 程序 | `src/client/` | 看板（八列状态机）、任务详情、设置页、会话里的工作台装饰 |
 | bundle 层 | `cordis.patch.yml` | 插入 `dsh-workstation` Host 行 + 三个 `@deepseek-ai/dsh-agent-preset` 预设行 |
 
@@ -35,20 +35,17 @@ Web 表面的 agent-plane 行由 `dsh-web-app` 统一关掉，改由每个预设
 | preset id | 显示名 | order | 挂载的官方插件 |
 | --- | --- | --- | --- |
 | `dsh-workstation-main` | dsh-workstation 主会话 | 92 | `persona`（秘书）、`agent-instructions`（65536 B）、`time-context`、compaction 组（`compaction-basic` + `command-compact` + `tool-result-pruner`） |
-| `dsh-workstation-worker` | dsh-workstation 执行会话 | 93 | `persona`（执行）、`agent-instructions`、`time-context`、`tool-fs`（write/edit 允许，不带 `apply_patch`）、`tool-fs-search`、shell 组（`bash`/`pwsh` + `jobs`，5 s）、`skill-filesystem` + `tool-skill`、`tool-web`、`tool-todo`、`tool-subagent`、compaction 组 |
-| `dsh-workstation-reviewer` | dsh-workstation 验收会话 | 94 | `persona`（验收）、`agent-instructions`、`time-context`、`tool-fs`（`write: false`、`edit: false`）、`tool-fs-search`、shell 组（`bash`/`pwsh` + `jobs`，10 min）、compaction 组 |
+| `dsh-workstation-worker` | dsh-workstation 执行会话 | 93 | `persona`（执行）、`agent-instructions`、`time-context`、受控读写工具、`tool-web`、受控 `commit_worktree`、compaction 组 |
+| `dsh-workstation-reviewer` | dsh-workstation 验收会话 | 94 | `persona`（只读验收）、`agent-instructions`、`time-context`、受控任务书和 diff 工具、compaction 组 |
 
 几个刻意的决定：
 
-- **主会话不挂任何官方工具。** 工作台工具由 Host 插件全局注册、再按角色 `tools.restrict`，主会话只允许它的 7 个工作台工具；在预设里再挂任何官方工具都会把这个受限目录撑大。
-- **执行会话的前台命令 5 秒转后台。** shell 组是隔离的（`isolate: { shell: true }`），`bash-sandbox`/`pwsh-sandbox` 的 `timeoutMs` 与 `maxTimeoutMs` 都是 5000，`tool-bash` 的 `promoteOnTimeout` 默认为真：超时的前台命令变成后台 job，而不是被杀掉，会话因此不会被一条长命令卡住。`tool-jobs` 的 `waitTimeoutMs` 同样是 5000，等待 5 秒就交还控制权，job 结束时再唤醒会话。
-- **验收会话用长超时（10 min 默认、30 min 上限），并且不隔离成 5 秒。** 验收的产物是证据：它必须自己跑完构建和测试并附上命令、退出码、关键输出，缺证据即驳回。5 秒预算会把每次构建都推成后台 job，反而拿不到完整输出。
-- **孙代理用 `standard`。** 执行会话的 `tool-subagent` 固定 `provider: spawn`、`modelSelection: false`（不给孙代理选模型）、`agentPreset: standard`：孙代理走 DSH 自带完整编码预设，而不是执行器预设（后者的 5 秒 shell 会掐掉孙代理的长命令）。
+- 主会话通过 Host 注册的工具读取允许范围内的文件、导入副本和管理任务。`extraTools` 不会扩大严格模式的权限。
+- **执行和验收会话不运行命令。** 这避免任意子进程逃过 Host 的路径检查。worker 用 Host 的 `commit_worktree` 提交自己 worktree 的改动；验收依靠文件/diff 证据，命令结果只能引用可信运行方提供的记录。
 - **执行会话的 `tool-web` 开着 `fetch`。** 执行任务时要能查文档、读 issue；只搜索不给抓取，模型只能拿到摘要。搜索超时 60 s，与 shipped 的 `standard` 预设一致。
-- **执行会话的 `skill-filesystem` 不带 `customSkillDirs`。** 默认根已经覆盖任务 worktree（`.dsh/skills`、`.agents/skills`）、本 profile DSH home 下的用户技能目录和随安装带的技能；`standard` 预设加 `customSkillDirs` 是为了塞 `dsh-doc`，执行会话不需要。
 - **预设不能从选择器里隐藏**，所以三行的 `name`/`description` 都写明「专用，不供手动选择」。
 
-## profile 必须提供的 `dataDir`
+## profile 必须提供的安装路径
 
 bundle 层插入的 Host 行**故意不带 config**：
 
@@ -58,18 +55,28 @@ bundle 层插入的 Host 行**故意不带 config**：
       name: dsh-workstation
 ```
 
-`dsh-workstation` 的 `apply` 在没有 `config.dataDir` 时直接抛错（fail loud，而不是悄悄用一个默认目录）。因此 **profile 自己的 patch 层必须补上这个字段**，否则整个 Web 起不来：
+`dsh-workstation` 的 `apply` 在没有 `config.dataDir` 时直接抛错（fail loud，而不是悄悄用默认目录）。profile 还应明确提供安装代码目录 `appDir` 和智能体文件根 `sandboxDir`：
 
 ```yaml
 # $DSH_HOME/profiles/workstation/cordis.patch.yml
 - id: dsh-workstation
   config:
     dataDir: 'D:\dsh-workstation\data\workstation'
+    appDir: 'D:\dsh-workstation\app'
+    sandboxDir: 'D:\dsh-workstation\sandbox'
 ```
 
-`dataDir` 下会生成：`workstation.sqlite`（任务账本）、`tasks/`（任务书与附件）、`worktrees/`（每个任务的 git worktree）。主会话的工作目录就是这个目录。
+`dataDir` 只存 `workstation.sqlite`、settings 和会话数据。任务书、附件保存在 `sandbox/.dsh-workstation/`，复制入口写入 `sandbox/inbox/`，任务 Git worktree 位于 `sandbox/worktrees/`。安装器会创建 `app/`、`data/`、`sandbox/` 三个目录。
 
-安装脚本默认把它放在 `D:\dsh-workstation\data\workstation`，与 `DSH_HOME`（`profiles/`、会话存储）**分开**：DSH 自己的 home 结构和账本、任务目录混在同一层，备份与清理都会互相牵连。想改的话只改生成的 profile patch 里这一行。
+### 严格文件边界
+
+工作台会话的文件工具只允许访问 `sandbox/` 与设置里显式配置的一个已存在工作区根。`appDir`、`dataDir`、DSH home 和任务元数据由 Host 保护；任务书和附件只读，`.git/` 内容不可访问。worker 只能写入自己的任务 worktree，不挂载通用搜索插件。reviewer 没有通用文件浏览能力，只能读取当前任务的任务书和限长已提交 diff。未知工具、任意 shell、后台命令、技能、待办插件和子代理不向工作台角色开放；审批策略固定为 `never`。
+
+需要处理允许根以外的普通文件时，先用 `copy_to_sandbox` 将其复制到 `sandbox/inbox/`，再读取副本。应用和工作台数据不可复制；单文件复制上限 32 MiB，覆盖目标必须显式指定。符号链接/junction 逃逸、外部路径、Windows UNC/device/ADS 路径都会拒绝。
+
+新装默认只授权安装沙箱。工作区必须是已存在的目录，不能与安装目录重叠。切换或清空工作区会撤销旧授权。旧任务恢复、提交和合并时会重新检查权限。
+
+升级前请先完成旧任务并备份数据。安装器保留已有配置，不会自动把旧任务书和工作树迁入沙箱。旧路径不符合边界时，工作台会拒绝恢复。
 
 ## 构建
 
@@ -121,32 +128,32 @@ node --import tsx/esm -e "const s=await import('./scripts/build-exe-for-python-s
 
 ## 安装（需要用户明确授权后才运行）
 
-安装脚本只写 `-AppDir` 与 `-DataDir` 两个目录：不碰正在运行的 DSH 安装，不碰 `<AppDir>\runtime`（deploy 产物只读），不跑 pnpm/git/构建。写好之后由用户自己运行：
+安装器检查 `-AppDir`、`-DataDir` 和 `-SandboxDir` 互不重叠后再写入。它只读取 `<AppDir>\runtime` 中已部署的运行时，不执行构建。
 
 ```powershell
-# Windows（默认布局 D:\dsh-workstation\app + D:\dsh-workstation\data）
+# Windows 默认在 D:\dsh-workstation 下使用 app、data、sandbox 三个目录
 powershell -ExecutionPolicy Bypass -File workstation\scripts\install.ps1
 
 # 换目录 / 换端口 / 覆盖旧副本
 powershell -ExecutionPolicy Bypass -File workstation\scripts\install.ps1 `
-  -AppDir E:\ws\app -DataDir E:\ws\data -Port 18082 -Force
+  -AppDir E:\ws\app -DataDir E:\ws\data -SandboxDir E:\ws\sandbox -Port 18082 -Force
 ```
 
 ```sh
-# POSIX（默认 $HOME/dsh-workstation/{app,data}）
-workstation/scripts/install.sh -a "$HOME/dsh-workstation/app" -d "$HOME/dsh-workstation/data"
+# POSIX（默认 $HOME/dsh-workstation/{app,data,sandbox}）
+workstation/scripts/install.sh -a "$HOME/dsh-workstation/app" -d "$HOME/dsh-workstation/data" -s "$HOME/dsh-workstation/sandbox"
 ```
 
 `install.sh` 在 Windows 的 Git-Bash / MSYS 下会直接拒绝并提示改用 `install.ps1`：那里文件操作要 `/d/...` 而 `DSH_HOME` 必须是 `D:\...`，混着写只会装出半个坏的布局。
 
-参数（`install.ps1`）：`-AppDir`（默认 `D:\dsh-workstation\app`）、`-DataDir`（默认 `D:\dsh-workstation\data`）、`-Port`（默认 18082）、`-Force`（替换已有副本）、`-NoShortcut`（跳过快捷方式，自动化用）。node 从 `DSH_NODE_EXECUTABLE` 或 PATH 探测后**固化绝对路径**到启动器；值不是 node 启动器（例如 `DeepSeek Harness.exe`）时会被明确忽略并提示。`install.sh` 用 `-a/-d/-p/-n/-f`，其中 `-n` 指定 node。
+参数（`install.ps1`）：`-AppDir`（默认 `D:\dsh-workstation\app`）、`-DataDir`（默认 `D:\dsh-workstation\data`）、`-SandboxDir`（默认 `D:\dsh-workstation\sandbox`）、`-Port`（默认 18082）、`-Force`（替换已有副本）、`-NoShortcut`（跳过快捷方式，自动化用）。node 从 `DSH_NODE_EXECUTABLE` 或 PATH 探测后**固化绝对路径**到启动器；值不是 node 启动器（例如 `DeepSeek Harness.exe`）时会被明确忽略并提示。`install.sh` 用 `-a/-d/-s/-p/-n/-f`，其中 `-n` 指定 node。
 
 脚本按顺序做七件事：
 
 1. 检查 `<AppDir>\runtime\node_modules\@deepseek-ai\dsh\lib\bin.js` 是否存在（不存在就报错并提示先 deploy），并解析 node；
-2. 建目录：`<AppDir>`、`<DataDir>`、`<DataDir>\profiles\workstation`、`<DataDir>\workstation\{tasks,worktrees}`，并把本 bundle 的 `lib\`、`package.json`、`cordis.patch.yml`、`locale\`（有才复制）、`ui\dist\`（有才复制）复制到 `<AppDir>\workstation\`；
+2. 建目录：`<AppDir>`、`<DataDir>`、`<DataDir>\profiles\workstation`、`<DataDir>\workstation`、`<SandboxDir>\{inbox,worktrees,.dsh-workstation\tasks\attachments}`，并把本 bundle 的 `lib\`、`package.json`、`cordis.patch.yml`、`locale\`（有才复制）、`ui\dist\`（有才复制）复制到 `<AppDir>\workstation\`；
 3. 生成独立 profile 的 `package.json`：`name: dsh-workstation-profile`，`dependencies.dsh-workstation` 用 `link:` 指回 `<AppDir>\workstation`，`dsh.profile.bundles` 为 `@deepseek-ai/dsh-base` → `@deepseek-ai/dsh-web-app` → `dsh-workstation`（顺序即层叠顺序）；
-4. 生成 profile 自己的 `cordis.patch.yml`：**首次安装**才写基础层，只含 `dsh-workstation` 的 `config.dataDir`（见上节）。重装（含 `-Force`）不再整体重写这份文件：已有内容原样保留，只有缺少 `dataDir` 时才把该字段补进现有的 `dsh-workstation` 行。使用级配置（例如 cucc provider）就写在这一层，源码模板里不含任何具体 provider；`web-runtime` 与 `modules` 由 `dsh-base` 启用，DSH 自带前端在根路径 `/` 渲染插件与模型服务商管理界面，工作台的 `/manage` 负责带启动 token 跳过去（见下文）；
+4. 首次生成 profile 的 `cordis.patch.yml` 时写入 `dataDir`、`appDir` 和 `sandboxDir`。重装时只补缺失字段，`-Force` 也保留已有路径和自定义 provider 配置。
 5. 在 `<DataDir>\profiles\workstation\node_modules\dsh-workstation` 建 junction（`install.sh` 用符号链接）指向已安装的 bundle。DSH 解析 profile bundle 时先看 dsh 安装、再看 profile 目录，这条链接就是第二锚点；没有它，`dsh-workstation` 会以「cannot resolve profile bundle」被跳过；
 6. 生成 `<AppDir>\start.ps1`（`install.sh` 生成 `start.sh`），内容固定为 `node <runtime bin> --profile workstation --port <port> --no-open`（`--no-open` 默认开启，前台启动也不会弹出 DSH 自己的窗口）；
 7. 装桌面壳：把 `launch.ps1`（模板，替换 node 路径、`DSH_HOME`、默认端口）和 `stop.ps1` 复制进 `<AppDir>`，用 System.Drawing 现画 `<AppDir>\icon.ico`，再建桌面与开始菜单快捷方式（见下节）。`install.sh` 没有这一步，POSIX 下仍用 `start.sh`。
@@ -268,7 +275,7 @@ curl -s http://127.0.0.1:18082/workstation/api/chat/stats       # tokens 必须 
 
 `tokens` 停在 0 且 `history` 里没有 assistant 消息时，按「隧道没通 → 凭据没解析 → provider/baseURL 没配」这个顺序查；先别怀疑模型 id。
 
-> `install.ps1 -Force` **不再重写**这份 `cordis.patch.yml`：已有内容原样保留，只在缺少 `dataDir` 时补该字段。使用级配置（cucc provider 等）就写在 profile 这一层，源码模板不会覆盖它。
+> `install.ps1 -Force` **不再重写**这份 `cordis.patch.yml`：已有内容原样保留，只补缺失的 `dataDir`、`appDir` 和 `sandboxDir`。使用级配置（cucc provider 等）就写在 profile 这一层，源码模板不会覆盖它。
 
 ### 停止
 
@@ -367,10 +374,6 @@ Electron 本体解包后约 150–200 MB（win-x64，随版本浮动），NSIS �
 
 ## 已知未决
 
-- **验收会话的只读 confinement 与「必须跑构建」冲突。** `src/host/sessions.ts` 对 main/reviewer 调 `setSandboxMode(agent.session, 'read-only')`，而 `pnpm exec tsdown` 要写 `lib/`。要么把 reviewer 设成 `workspace-write`，要么让验收只在任务 worktree 的隔离副本里构建。
-- **执行会话没有 `subagent_control`（`send_message`）。** 预设只挂了 `tool-subagent`（`dsh-web-app` 在 host 面关掉了 `tool-subagent-control`），执行会话可以派孙代理，但无法在派发后继续对孙代理说话；需要的话在 worker 预设里补一行 `@deepseek-ai/dsh-tool-subagent-control`（`interrupt: false`）并把包加进 `peerDependencies`。
-- **7 个工作台工具尚未落地。** 预设假定 Host 插件全局注册并按角色限制工具集；`src/host/tools/` 还没有实现，主会话当前没有工具可用。
-- **bundle 层主会话默认不吃官方工具，意味着「主会话能不能干活」完全取决于 Host 插件的工具注册。** 如果以后决定给主会话补官方工具，只改 `dsh-workstation-main-preset` 的 plugins，不要改其它两个预设。
 - `locale/` 目录尚不存在，`package.json` 的 `exports["./locale/*.json"]` 与 `files` 里已预留；安装脚本对缺失的 `locale/` 是跳过而不是报错。
 - **桌面壳只有 Windows 版。** `install.sh` 没有等价产物，POSIX 下仍要自己开终端跑 `start.sh`；要补齐得另写 `.desktop` + systemd user unit，和现在的 `.lnk` 不是一回事。
 - **快捷方式用 `-ExecutionPolicy Bypass` 隐藏窗口拉起 PowerShell。** 这是让脚本免签名就能跑的最简办法，但部分 EDR/杀软会对「隐藏窗口 + Bypass」这个组合告警。真要长期用，考虑把启动逻辑编进一个签名过的 exe（也就是上面那节 Electron 的路）。

@@ -6,9 +6,9 @@
  * @module dsh-workstation/host/runtime
  */
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, lastAssistantStreamChunk } from '@deepseek-ai/dsh-llm'
@@ -33,6 +33,7 @@ import type { StateEvent, TaskRow } from './ledger.ts'
 import { TaskService } from './tasks.ts'
 import { SettingsStore } from './settings.ts'
 import { applyModel, SessionManager } from './sessions.ts'
+import { SandboxBoundary } from './sandbox.ts'
 import {
   MAX_CHAT_CHARS, chatMessageOf, registerHttp,
   type BoardAction, type ChatMessage, type ChatModelPatch, type ModelInfo, type WorkstationApi,
@@ -44,6 +45,10 @@ import { registerTools, toolNamesFor, type ToolRole } from './tools/index.ts'
 export interface RuntimeConfig {
   /** Absolute data directory. */
   readonly dataDir: string
+  /** Installation sandbox directory; defaults to the sibling `sandbox/` of the data root. */
+  readonly sandboxDir?: string
+  /** Installed bundle directory; defaults to `app/` beside the sandbox. */
+  readonly appDir?: string
 }
 
 /** Ownership marker written into the data directory by {@link WorkstationRuntime}. */
@@ -90,6 +95,8 @@ export class WorkstationRuntime implements WorkstationApi {
   private readonly ctx: Context
   private readonly config: RuntimeConfig
   private readonly settingsStore: SettingsStore
+  /** Strict path boundary shared by tools, sessions, and task worktrees. */
+  private readonly boundary: SandboxBoundary
   private readonly tasks: TaskService
   private readonly sessions: SessionManager
   /** Names the live main-session generation so a reset survives a restart. */
@@ -119,6 +126,10 @@ export class WorkstationRuntime implements WorkstationApi {
   private stopped = false
   /** True while this process owns {@link WorkstationRuntime.lockFile}. */
   private lockHeld = false
+  /** Canonical installation sandbox directory. */
+  get sandboxDir(): string {
+    return this.boundary.sandboxDir
+  }
   /**
    * Highest audited event id already turned into a desktop toast.
    *
@@ -147,10 +158,25 @@ export class WorkstationRuntime implements WorkstationApi {
     this.config = config
     this.mainIdFile = join(config.dataDir, 'main-session-id')
     this.lockFile = join(config.dataDir, LOCK_FILE)
-    this.backups = new BackupService(config.dataDir)
     this.settingsStore = new SettingsStore(config.dataDir)
+    const dataDir = resolve(config.dataDir)
+    const defaultSandbox = basename(dataDir).toLowerCase() === 'workstation'
+      ? join(dirname(dirname(dataDir)), 'sandbox')
+      : join(dirname(dataDir), 'sandbox')
+    const sandboxDir = config.sandboxDir === undefined ? defaultSandbox : config.sandboxDir
+    const appDir = config.appDir ?? join(dirname(resolve(sandboxDir)), 'app')
+    const settings = this.settingsStore.get()
+    this.boundary = new SandboxBoundary({
+      sandboxDir,
+      appDir,
+      dataDir,
+    })
+    if (this.boundary.isWorkspaceCandidate(settings.workspaceRoot)) this.boundary.setWorkspaceRoots([settings.workspaceRoot])
+    this.backups = new BackupService(config.dataDir, this.boundary.metadataDir)
     this.tasks = new TaskService({
       dataDir: config.dataDir,
+      sandboxDir: this.boundary.sandboxDir,
+      boundary: this.boundary,
       defaultModel: () => this.settingsStore.get().roles.worker.model,
     })
     this.sessions = new SessionManager({
@@ -159,6 +185,7 @@ export class WorkstationRuntime implements WorkstationApi {
       // `ensure('main', …)` re-resolves it through `workspaceRootOf`.
       mainCwd: this.workspaceRootOf(this.settingsStore.get()),
       modelOf: role => this.settingsStore.get().roles[role].model,
+      boundary: this.boundary,
     })
   }
 
@@ -202,7 +229,7 @@ export class WorkstationRuntime implements WorkstationApi {
     this.disposers.push(await registerUi(ctx))
 
     // Role tools: register globally, then confine each managed session to its role set.
-    this.disposers.push(registerTools(ctx, { tasks: this.tasks, sessions: this.sessions, dataDir: this.config.dataDir, settings: this.settingsStore }))
+    this.disposers.push(registerTools(ctx, { tasks: this.tasks, sessions: this.sessions, dataDir: this.config.dataDir, settings: this.settingsStore, boundary: this.boundary }))
     this.disposers.push(ctx.on('agent/created', ({ agent }) => {
       this.confine(agent)
     }))
@@ -368,6 +395,7 @@ export class WorkstationRuntime implements WorkstationApi {
         : id.startsWith('dsh-workstation-reviewer-') ? 'reviewer'
           : undefined
     if (role === undefined) return
+    this.sessions.enforceRole(agent, role)
     // The `agent/created` listener and the start-up sweep can both reach one
     // session; a second registration would throw on the duplicate section name.
     // The effect lives in the agent's own scope, so it has to be keyed by the
@@ -416,9 +444,7 @@ export class WorkstationRuntime implements WorkstationApi {
    */
   private allowedTools(agent: Agent, role: ToolRole): readonly string[] {
     const parent = scopeParentOf(agent)
-    const names = new Set<string>(toolNamesFor(role))
-    for (const name of this.settingsStore.get().extraTools[role]) names.add(name)
-    return [...names].filter(name => agent.ctx.tools.get(name, parent) !== undefined)
+    return toolNamesFor(role).filter(name => agent.ctx.tools.get(name, parent) !== undefined)
   }
 
   /**
@@ -438,23 +464,18 @@ export class WorkstationRuntime implements WorkstationApi {
     }))
   }
 
-  /**
-   * Resolve the main session's working directory.
-   *
-   * The configured root wins only when it is an absolute path to an existing
-   * directory. A settings document may legitimately name a drive that is not
-   * mounted yet, and the main session must still start, so an unusable root
-   * falls back to the data directory — with a warning, because a silent
-   * fallback would look like a working workspace while the session can only
-   * see the workbench's own data.
-   * @param settings - current settings document.
-   * @returns an existing absolute directory to start the main session in.
-   */
+  /** Use the currently granted root only while it remains usable. */
+  private isBoundaryWorkspace(root: string): boolean {
+    return this.boundary.workspaceRoots.length > 0 && this.boundary.isWorkspaceCandidate(root)
+  }
+
+  /** A missing or revoked workspace leaves only the installation sandbox. */
   private workspaceRootOf(settings: WorkstationSettings): string {
     const root = settings.workspaceRoot
-    if (isUsableWorkspaceRoot(root)) {
+    if (!root) return this.boundary.sandboxDir
+    if (this.isBoundaryWorkspace(root)) {
       this.warnedWorkspaceRoot = undefined
-      return root
+      return this.boundary.assertDirectory(root)
     }
     // One warning per distinct unusable value: start-up, a reset, and a cold
     // chat send all resolve the same root within one run.
@@ -463,10 +484,10 @@ export class WorkstationRuntime implements WorkstationApi {
       this.ctx.logger.warn(
         'dsh-workstation: workspaceRoot %s is not an existing absolute directory; the main session falls back to %s',
         root,
-        this.config.dataDir,
+        this.boundary.sandboxDir,
       )
     }
-    return this.config.dataDir
+    return this.boundary.sandboxDir
   }
 
   /**
@@ -479,19 +500,19 @@ export class WorkstationRuntime implements WorkstationApi {
    * @returns the section text for the next prompt assembly.
    */
   private workspacePromptText(): string {
-    const dataDir = this.config.dataDir
     const root = this.settingsStore.get().workspaceRoot
-    if (isUsableWorkspaceRoot(root)) {
+    if (this.isBoundaryWorkspace(root)) {
       return [
         `你的默认工作区根是 ${root}。`,
+        `智能体只能处理 sandbox（${this.boundary.sandboxDir}）或已配置工作区内的文件；其他位置只能通过 copy_to_sandbox 复制到 sandbox/inbox 后再处理，不能直接读取、搜索、修改或执行。`,
         '写任务书时，任务书的 workdir 优先从这个根下面选，必须是已存在的绝对目录；不在任何 git 仓库内时，系统会自动 git init 并创建基线提交（设置里可关闭），超过体积或文件数上限、存在 Windows 非法文件名、或 git 初始化失败会返回结构化错误。',
-        `不要修改工作台数据目录 ${dataDir}：会话日志、任务台账与 settings.json 都由工作台自己管理。`,
+        '不要修改工作台数据目录、安装代码或系统临时目录：会话日志、任务台账与 settings.json 都由工作台自己管理。',
       ].join('\n')
     }
     return [
-      `当前没有可用的默认工作区根（设置为：${root.length === 0 ? '空' : root}），主会话 cwd 暂时回退到工作台数据目录 ${dataDir}。`,
-      '在设置页的「默认总工作区」里填一个已存在的绝对路径，下一次请求就会使用它；在此之前，任务书的 workdir 按用户明确给出的路径选择。',
-      '不要在工作台数据目录里创建、修改或删除任何文件。',
+      `当前没有可用的默认工作区根（设置为：${root.length === 0 ? '空' : root}），主会话 cwd 暂时回退到安装沙箱 ${this.boundary.sandboxDir}。`,
+      `智能体只能处理 sandbox（${this.boundary.sandboxDir}）内的文件；其他位置只能先复制到 sandbox/inbox。设置页可添加一个不包含应用/数据的已存在工作区根。`,
+      '不要修改工作台数据目录、安装代码或系统临时目录。',
     ].join('\n')
   }
 
@@ -730,11 +751,11 @@ export class WorkstationRuntime implements WorkstationApi {
       return
     }
     try {
-      const session = await this.sessions.ensure('worker', task.worktree, task.title, task.id)
+      const session = await this.sessions.ensure('worker', this.tasks.resumeWorktree(task), task.title, task.id)
       const events = session.agent.session.snapshotEvents()
       const delivered = logHasTaskBook(events, task.planPath)
       const lastEnd = lastTurnEndReason(events)
-      const book = delivered ? undefined : await readFile(task.planPath, 'utf8')
+      const book = delivered ? undefined : await readFile(this.tasks.assertPlanPath(task), 'utf8')
       await this.sessions.send(session.sessionId, workerRecoveryText({
         taskId: task.id,
         planPath: task.planPath,
@@ -772,11 +793,11 @@ export class WorkstationRuntime implements WorkstationApi {
   private async recoverReviewer(task: TaskRecord): Promise<void> {
     const at = new Date().toISOString()
     try {
-      const reviewer = await this.sessions.ensure('reviewer', task.worktree ?? task.repoRoot, `${task.id} 验收`, task.id)
+      const reviewer = await this.sessions.ensure('reviewer', this.tasks.resumeWorktree(task), `${task.id} 验收`, task.id)
       const events = reviewer.agent.session.snapshotEvents()
       const hadBook = logHasTaskBook(events, task.planPath)
       const lastEnd = lastTurnEndReason(events)
-      const book = hadBook ? undefined : await readFile(task.planPath, 'utf8')
+      const book = hadBook ? undefined : this.tasks.readTaskPlan(task.id).text
       await this.sessions.send(reviewer.sessionId, reviewerRecoveryText({
         taskId: task.id,
         planPath: task.planPath,
@@ -873,7 +894,7 @@ export class WorkstationRuntime implements WorkstationApi {
       // Rebuild the worker first: a failed launch may have left no live
       // session, so sending to the recorded id alone would fail. The task book
       // and worktree are reused; only the session restarts.
-      const worktree = task.worktree ?? task.workdir
+      const worktree = this.tasks.resumeWorktree(task)
       const session = await this.sessions.ensure('worker', worktree, `${task.id} ${task.title}`, task.id)
       const running = this.tasks.forceState(id, 'running', 'retry requested from the board')
       await this.sessions.send(session.sessionId,
@@ -895,8 +916,29 @@ export class WorkstationRuntime implements WorkstationApi {
   }
 
   /** The API's settings writer. */
-  saveSettings(next: WorkstationSettings): WorkstationSettings {
-    return this.settingsStore.save(next)
+  async saveSettings(next: WorkstationSettings): Promise<WorkstationSettings> {
+    const previous = this.settingsStore.get()
+    const previousRoots = this.boundary.workspaceRoots
+    const root = next.workspaceRoot.trim()
+    const roots = root.length === 0 ? [] : [root]
+    this.boundary.setWorkspaceRoots(roots)
+    const boundaryWorkspace = this.boundary.workspaceRoots[0]
+    try {
+      const saved = this.settingsStore.save({ ...next, workspaceRoot: root })
+      const mainId = this.sessions.mainSessionId
+      const existing = this.ctx.agents.get(mainId as SessionId)
+      const existingCwd = existing?.session.header.cwd
+      if (existing !== undefined && existingCwd !== undefined && existingCwd !== (boundaryWorkspace ?? this.boundary.sandboxDir)) {
+        const rotated = await this.resetChat()
+        const current = this.ctx.agents.get(rotated as SessionId)
+        if (current === undefined) throw new Error('新的主会话没有成功创建')
+      }
+      return saved
+    } catch (error) {
+      try { this.settingsStore.save(previous) } catch { /* retain original failure */ }
+      this.boundary.setWorkspaceRoots(previousRoots)
+      throw error
+    }
   }
 
   /**
@@ -1497,22 +1539,6 @@ function usageOf(event: SessionEvent): TokenUsage | undefined {
   return lastAssistantStreamChunk(event.data.stream, 'usage')?.usage
 }
 
-/**
- * Whether `root` can serve as the main session's working directory: an absolute
- * path to an existing directory. A stat failure counts as not usable, so an
- * unmounted drive or an unreadable path falls back instead of failing start-up.
- * @param root - candidate directory from the settings document.
- * @returns true when the main session may start in it.
- */
-function isUsableWorkspaceRoot(root: string): boolean {
-  if (!isAbsolute(root)) return false
-  try {
-    return statSync(root).isDirectory()
-  } catch {
-    // Missing, not a directory, or unreadable: the caller falls back instead.
-    return false
-  }
-}
 
 /**
  * Whether a session log already carries the task book.
@@ -1641,7 +1667,7 @@ export function reviewerRecoveryText(input: ReviewerRecoveryInput): string {
     lines.push('评审会话历史里没有任务书，补发验收原文：')
     lines.push('', acceptanceSectionOf(input.book) ?? input.book.trim(), '')
   }
-  lines.push('验收要求：先用 read_file 读完任务书与执行汇报，按「验收标准」逐条判定并调用 review_decide；缺证据即驳回。')
+  lines.push('验收要求：用 read_task_plan 和 read_task_diff 核对当前任务，按「验收标准」逐条判定并调用 review_decide。缺证据即驳回。')
   return lines.join('\n')
 }
 

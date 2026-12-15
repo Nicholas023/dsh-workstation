@@ -50,15 +50,18 @@ export interface BackupResult {
  */
 export class BackupService {
   private readonly dataDir: string
+  private readonly metadataDir: string
   /** True while one backup runs; a second VACUUM over the same ledger is refused. */
   private running = false
 
   /**
-   * @param dataDir - absolute data directory holding `tasks/`, `settings.json`,
+   * @param dataDir - absolute data directory holding `settings.json`,
    * and `workstation.sqlite`.
+   * @param metadataDir - sandbox metadata directory; defaults to `dataDir` in legacy layouts.
    */
-  constructor(dataDir: string) {
+  constructor(dataDir: string, metadataDir = dataDir) {
     this.dataDir = dataDir
+    this.metadataDir = metadataDir
   }
 
   /**
@@ -101,7 +104,7 @@ export class BackupService {
    * @param staging - directory the backup is being assembled in.
    */
   private async copyTasks(staging: string): Promise<void> {
-    const source = join(this.dataDir, TASKS_DIR)
+    const source = join(this.metadataDir, TASKS_DIR)
     if (!existsSync(source)) return
     await cp(source, join(staging, TASKS_DIR), { recursive: true, force: true })
   }

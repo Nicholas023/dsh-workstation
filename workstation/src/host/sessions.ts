@@ -16,6 +16,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-user-approval'
+import type { SandboxBoundary } from './sandbox.ts'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { setSandboxMode } from '@deepseek-ai/dsh-sandbox-policy'
 import type { ModelSnapshot } from '../shared/types.ts'
@@ -62,6 +63,8 @@ export interface SessionManagerOptions {
   readonly modelOf: (role: SessionRole, taskId?: string) => ModelSnapshot
   /** First main-session id; later generations come from {@link SessionManager.rotateMain}. */
   readonly mainSessionId?: string
+  /** Strict boundary: when supplied, every managed session stays in a write-confined mode. */
+  readonly boundary?: SandboxBoundary
 }
 
 /** Creates, resumes, and messages the workbench sessions. */
@@ -69,6 +72,7 @@ export class SessionManager {
   private readonly ctx: Context
   private readonly mainCwd: string
   private readonly modelOf: (role: SessionRole, taskId?: string) => ModelSnapshot
+  private readonly boundary: SandboxBoundary | undefined
   /** Live main-session id; replaces the previous generation when reset. */
   private mainId: string
 
@@ -76,6 +80,7 @@ export class SessionManager {
     this.ctx = options.ctx
     this.mainCwd = options.mainCwd
     this.modelOf = options.modelOf
+    this.boundary = options.boundary
     this.mainId = options.mainSessionId ?? DEFAULT_MAIN_SESSION_ID
   }
 
@@ -124,6 +129,7 @@ export class SessionManager {
   /** Resolve an existing session or create it with the role preset and model. */
   async ensure(role: SessionRole, cwd: string, title: string, taskId?: string): Promise<ManagedSession> {
     const ctx = this.ctx
+    if (this.boundary !== undefined) cwd = this.boundary.assertDirectory(cwd)
     // The main role reads the live id so a reset creates a fresh conversation;
     // task roles derive theirs from the stable task id.
     const sessionId = role === 'main' ? this.mainId : sessionIdOf(role, taskId)
@@ -147,20 +153,23 @@ export class SessionManager {
     // carries the selection it had. A settings change therefore reaches the
     // session that is running, instead of waiting for the next one.
     applyModel(agent, this.modelOf(role, taskId))
-    // The three roles get different confinement; the session log is the only
-    // write path, and permission-presets never overwrites an existing choice.
-    if (role === 'worker' || role === 'reviewer') {
-      // The reviewer must run the repository's build and tests, which write
-      // build output and caches inside the worktree; it has no write/edit
-      // tools, and the task branch is merged only after a pass.
-      ctx.permissionPresets.set(agent.session, 'danger-full-access')
-    } else {
-      // The main session may read, but the confinement refuses writes.
-      setSandboxMode(agent.session, 'read-only')
-      ctx.approval.setPolicy(agent, 'never')
-    }
+    // Every managed role is re-pinned on each resolve, including resumed
+    // sessions, so stale danger-full-access choices cannot reopen a boundary.
+    this.enforceRole(agent, role)
     await ctx.sessionController.rename({ sessionId: sessionId as SessionId, title })
     return { role, ...(taskId === undefined ? {} : { taskId }), agent, sessionId: sessionId as SessionId }
+  }
+
+  /** Pin the mode and approval policy for one managed role. */
+  enforceRole(agent: Agent, role: SessionRole): void {
+    if (this.boundary === undefined) {
+      // Legacy standalone manager: keep the historical least-privilege modes.
+      setSandboxMode(agent.session, role === 'worker' ? 'workspace-write' : 'read-only')
+      this.ctx.approval.setPolicy(agent, 'never')
+      return
+    }
+    setSandboxMode(agent.session, role === 'worker' ? 'workspace-write' : 'read-only')
+    this.ctx.approval.setPolicy(agent, 'never')
   }
 
   /** Deliver a message to a live session: a new turn when idle, steering when busy. */

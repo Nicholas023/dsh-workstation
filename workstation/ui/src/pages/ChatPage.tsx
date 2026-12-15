@@ -111,6 +111,7 @@ interface ChatHeaderData {
  */
 export function ChatPage(props: ChatPageProps): ReactElement {
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [historyLoaded, setHistoryLoaded] = useState(false)
   const [historyError, setHistoryError] = useState<string | undefined>(undefined)
   const [streamIssue, setStreamIssue] = useState<string | undefined>(undefined)
   const [actionError, setActionError] = useState<string | undefined>(undefined)
@@ -128,6 +129,11 @@ export function ChatPage(props: ChatPageProps): ReactElement {
   /** Previous statistics sample, used to derive tokens per second. */
   const previousStats = useRef<{ readonly tokens: number; readonly sampledAt: number } | undefined>(undefined)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const messagesRef = useRef<HTMLDivElement | null>(null)
+  const composerRef = useRef<HTMLTextAreaElement | null>(null)
+  /** Whether the next transcript growth should keep the latest message in view. */
+  const followRef = useRef(true)
+  const [following, setFollowing] = useState(true)
 
   /** Write the live draft to both the ref and the render state. */
   const setStream = useCallback((next: StreamDraft | undefined): void => {
@@ -167,6 +173,7 @@ export function ChatPage(props: ChatPageProps): ReactElement {
     chatHistory()
       .then(next => { if (alive) setMessages(next.messages) })
       .catch(cause => { if (alive) setHistoryError(describeError(cause)) })
+      .finally(() => { if (alive) setHistoryLoaded(true) })
     return () => { alive = false }
   }, [])
 
@@ -308,6 +315,8 @@ export function ChatPage(props: ChatPageProps): ReactElement {
       at: new Date().toISOString(),
     }
     setMessages(previous => [...previous, local])
+    followRef.current = true
+    setFollowing(true)
     setDraft('')
     setStream(undefined)
     setSending(true)
@@ -369,8 +378,44 @@ export function ChatPage(props: ChatPageProps): ReactElement {
 
   useEffect(() => {
     const node = scrollRef.current
-    if (node !== null) node.scrollTop = node.scrollHeight
+    const end = messagesRef.current
+    if (node === null || end === null) return
+    if (!followRef.current) return
+    // Keep the latest message in view instead of the task strip below it.
+    const viewport = node.getBoundingClientRect()
+    const delta = end.getBoundingClientRect().bottom - viewport.bottom + 24
+    if (delta > 0) node.scrollTop += delta
+    else if (delta < 0) node.scrollTop = Math.max(0, node.scrollTop + delta)
   }, [messages, sending, stream])
+
+  /** Remember whether the reader is near the latest message before new content arrives. */
+  const handleChatScroll = (): void => {
+    const node = scrollRef.current
+    const end = messagesRef.current
+    if (node === null || end === null) return
+    const next = end.getBoundingClientRect().bottom <= node.getBoundingClientRect().bottom + 64
+    followRef.current = next
+    setFollowing(current => (current === next ? current : next))
+  }
+
+  /** Return to the newest message and resume following the live stream. */
+  const jumpToLatest = (): void => {
+    const node = scrollRef.current
+    const end = messagesRef.current
+    if (node === null || end === null) return
+    followRef.current = true
+    setFollowing(true)
+    node.scrollTo({ top: node.scrollTop + end.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom + 24, behavior: 'smooth' })
+  }
+
+  // Grow the composer with the draft, up to the stylesheet's cap, so a long
+  // multi-line prompt stays readable without pushing the page off screen.
+  useEffect(() => {
+    const node = composerRef.current
+    if (node === null) return
+    node.style.height = 'auto'
+    node.style.height = `${Math.min(node.scrollHeight, 220)}px`
+  }, [draft])
 
   const openTasks = (recentPoll.data?.items ?? [])
     .filter(task => isOpenState(task.state))
@@ -409,7 +454,7 @@ export function ChatPage(props: ChatPageProps): ReactElement {
       {actionError !== undefined ? <p className="banner banner-error">{actionError}</p> : null}
       {modelHint !== undefined ? <p className="banner banner-warn">读取设置失败，模型选择器已禁用：{modelHint}</p> : null}
 
-      <div className="chat-scroll" ref={scrollRef}>
+      <div className="chat-scroll" ref={scrollRef} onScroll={handleChatScroll}>
         {props.needsSetup
           ? (
             <SetupCard
@@ -420,8 +465,13 @@ export function ChatPage(props: ChatPageProps): ReactElement {
           )
           : null}
 
-        <div className="messages">
-          {messages.length === 0 && historyError === undefined
+        <div className="messages" ref={messagesRef}>
+          {!historyLoaded && historyError === undefined && messages.length === 0
+            ? (
+              <p className="loading-text" role="status" aria-live="polite">正在读取对话…</p>
+            )
+            : null}
+          {historyLoaded && messages.length === 0 && historyError === undefined
             ? (
               <div className="empty-state">
                 <p className="empty-title">还没有对话</p>
@@ -506,7 +556,15 @@ export function ChatPage(props: ChatPageProps): ReactElement {
       </div>
 
       <div className="composer">
+        {!following
+          ? (
+            <button type="button" className="jump-latest" onClick={jumpToLatest}>
+              <span aria-hidden="true">↓</span> 回到最新消息
+            </button>
+          )
+          : null}
         <textarea
+          ref={composerRef}
           className="textarea composer-input"
           rows={3}
           value={draft}

@@ -100,6 +100,12 @@ export interface WorkstationSettings {
   }
   ledgerReminderMinutes: number
   staleTaskMinutes: number
+  /** Open-task states that may trigger an active stale reminder; empty disables them. */
+  staleReminderStates: TaskState[]
+  /** Task ids eligible for active stale reminders; empty means every task. */
+  staleReminderTaskWhitelist: string[]
+  /** Minimum minutes between two active stale reminders. */
+  staleReminderCooldownMinutes: number
   /**
    * Whether the Host initializes a git repository when a task's `workdir`
    * exists but is not yet inside one.
@@ -234,6 +240,9 @@ export const STATE_LABELS: Record<TaskState, string> = {
 
 export const OPEN_STATES: TaskState[] = ['draft', 'queued', 'running', 'submitted', 'reviewing', 'rejected', 'blocked', 'escalated']
 
+/** Every ledger state, used when the board or state machine asks for the complete record. */
+export const ALL_STATES: TaskState[] = BOARD_COLUMNS.flatMap(column => column.states)
+
 /** Legal transitions shown by the read-only state machine page. */
 export const TRANSITIONS: { from: TaskState; to: TaskState; action: string }[] = [
   { from: 'draft', to: 'queued', action: '派发' },
@@ -242,13 +251,15 @@ export const TRANSITIONS: { from: TaskState; to: TaskState; action: string }[] =
   { from: 'running', to: 'blocked', action: '提问' },
   { from: 'blocked', to: 'running', action: '答复' },
   { from: 'running', to: 'submitted', action: '提交验收' },
+  { from: 'rejected', to: 'submitted', action: '提交验收' },
   { from: 'rejected', to: 'running', action: '返工' },
   { from: 'submitted', to: 'reviewing', action: '开始验收' },
   { from: 'reviewing', to: 'passed', action: '通过' },
   { from: 'reviewing', to: 'rejected', action: '驳回' },
-  { from: 'rejected', to: 'rejected', action: '第 3 次驳回' },
   { from: 'rejected', to: 'escalated', action: '升级' },
   { from: 'escalated', to: 'running', action: '继续' },
   { from: 'passed', to: 'done', action: '合并' },
+  { from: 'passed', to: 'done', action: '归档' },
   { from: 'running', to: 'failed', action: '失败' },
+  { from: 'reviewing', to: 'failed', action: '失败' },
 ]

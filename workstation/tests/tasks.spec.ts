@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { SandboxBoundary } from '../src/host/sandbox.ts'
 import { TaskService } from '../src/host/tasks.ts'
 
 const roots: string[] = []
@@ -156,6 +157,103 @@ describe('TaskService', () => {
       expect(done.branch).toBe(branch)
       // 清理结果写进了审计流水，不是静默丢弃。
       expect(service.ledger.events(id).some(event => event.detail?.startsWith('worktree cleaned'))).toBe(true)
+    } finally {
+      service.close()
+    }
+  })
+
+  it('checks Host destinations again after task directories are redirected', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ws-host-path-'))
+    roots.push(root)
+    const sandboxDir = join(root, 'sandbox')
+    const dataDir = join(root, 'data', 'workstation')
+    const outside = join(root, 'outside')
+    const project = join(sandboxDir, 'project')
+    for (const path of [project, dataDir, outside]) mkdirSync(path, { recursive: true })
+    const boundary = new SandboxBoundary({ sandboxDir, dataDir })
+    const service = new TaskService({ dataDir, boundary, defaultModel: () => ({ provider: 'deepseek', model: 'deepseek-chat' }) })
+    try {
+      const tasks = join(boundary.metadataDir, 'tasks')
+      const source = join(project, 'notes.txt')
+      writeFileSync(source, 'notes')
+      const input = { title: '自动变色功能', workdir: project, body }
+      const kind = process.platform === 'win32' ? 'junction' : 'dir'
+      symlinkSync(outside, join(tasks, 'attachments'), kind)
+      expect(service.createPlan({ ...input, attachments: [source] })).toMatchObject({ ok: false, issues: [{ code: 'sandbox_denied' }] })
+      renameSync(tasks, join(boundary.metadataDir, 'old-tasks'))
+      symlinkSync(outside, tasks, kind)
+      expect(service.createPlan(input)).toMatchObject({ ok: false, issues: [{ code: 'sandbox_denied' }] })
+      renameSync(service.worktreesDir, join(sandboxDir, 'old-worktrees'))
+      symlinkSync(outside, service.worktreesDir, kind)
+      expect(() => service.newWorktreePath('TASK-0001')).toThrow(/不在允许目录/)
+      expect(readdirSync(outside)).toEqual([])
+      expect(service.ledger.lastTaskId()).toBeUndefined()
+    } finally {
+      service.close()
+    }
+  })
+
+  it('keeps strict task artifacts in sandbox and commits through the Host', () => {
+    const workdir = repo()
+    const install = mkdtempSync(join(tmpdir(), 'ws-strict-task-'))
+    roots.push(install)
+    const sandboxDir = join(install, 'sandbox')
+    const appDir = join(install, 'app')
+    const dataDir = join(install, 'data', 'workstation')
+    mkdirSync(sandboxDir, { recursive: true })
+    mkdirSync(appDir, { recursive: true })
+    mkdirSync(dataDir, { recursive: true })
+    const boundary = new SandboxBoundary({ sandboxDir, appDir, dataDir, workspaceRoots: [workdir] })
+    const service = new TaskService({ sandboxDir, dataDir, boundary, defaultModel: () => ({ provider: 'deepseek', model: 'deepseek-chat' }) })
+    try {
+      const denied = service.createPlan({ title: '自动变色功能', workdir: install, body })
+      expect(denied.ok).toBe(false)
+      if (!denied.ok) expect(denied.issues[0]?.code).toBe('sandbox_denied')
+
+      const created = service.createPlan({ title: '自动变色功能', workdir, body })
+      expect(created.ok).toBe(true)
+      if (!created.ok) return
+      expect(created.planPath.startsWith(join(boundary.sandboxDir, '.dsh-workstation', 'tasks'))).toBe(true)
+      expect(existsSync(join(dataDir, 'tasks'))).toBe(false)
+      expect(existsSync(join(dataDir, 'tasks', `${created.task.id}-自动变色功能.md`))).toBe(false)
+      const id = created.task.id
+      const branch = `task/${id.toLowerCase()}`
+      const worktree = join(boundary.sandboxDir, 'worktrees', id)
+      const baseCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: workdir, encoding: 'utf8' }).trim()
+      service.move(id, 'dispatch')
+      execFileSync('git', ['worktree', 'add', '-q', '-b', branch, worktree, 'HEAD'], { cwd: workdir })
+      service.move(id, 'start', { branch, worktree, baseCommit })
+      const running = { ...created.task, worktree }
+      expect(service.resumeWorktree(running)).toBe(worktree)
+      expect(() => service.resumeWorktree({ ...running, planPath: join(workdir, 'README.md') })).toThrow(/当前任务的沙箱任务书/)
+      expect(() => service.resumeWorktree({ ...running, worktree: workdir })).toThrow(/台账中当前任务/)
+      boundary.setWorkspaceRoots([])
+      expect(() => service.resumeWorktree(running)).toThrow(/不在允许目录/)
+      expect(service.commitWorktree(id, 'revoked').ok).toBe(false)
+      expect(() => service.assertTaskRepository(created.task)).toThrow(/不在允许目录/)
+      boundary.setWorkspaceRoots([workdir])
+      writeFileSync(join(worktree, 'feature.txt'), 'committed by host tool\n')
+      const commit = service.commitWorktree(id, 'add feature')
+      expect(commit.ok, commit.stderr).toBe(true)
+      expect(execFileSync('git', ['log', '-1', '--pretty=%s'], { cwd: worktree, encoding: 'utf8' }).trim()).toBe('add feature')
+      expect(execFileSync('git', ['status', '--porcelain'], { cwd: worktree, encoding: 'utf8' }).trim()).toBe('')
+      expect(existsSync(join(workdir, 'feature.txt'))).toBe(false)
+      service.move(id, 'submit_review')
+      const taskPlan = service.readTaskPlan(id)
+      expect(taskPlan.text).toContain('## 验收标准')
+      expect(taskPlan.truncated).toBe(false)
+      const diff = service.readTaskDiff(id, worktree)
+      expect(diff.truncated).toBe(false)
+      expect(diff.text).toContain('+committed by host tool')
+      expect(() => service.readTaskDiff(id, workdir)).toThrow(/台账中当前任务的目录/)
+      service.move(id, 'start_review')
+      service.move(id, 'pass')
+      expect(() => service.readTaskPlan(id)).toThrow(/不是验收状态/)
+      expect(() => service.readTaskDiff(id, worktree)).toThrow(/不是验收状态/)
+      boundary.setWorkspaceRoots([])
+      expect(() => service.mergeAndFinish(id, false)).toThrow(/不在允许目录/)
+      expect(existsSync(join(workdir, 'feature.txt'))).toBe(false)
+      expect(existsSync(worktree)).toBe(true)
     } finally {
       service.close()
     }

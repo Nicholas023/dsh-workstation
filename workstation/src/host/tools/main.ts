@@ -5,7 +5,7 @@
  * @module dsh-workstation/host/tools/main
  */
 import { existsSync, readFileSync, readdirSync, statSync, type Dirent } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { z } from 'zod'
 import { OPEN_STATES, type TaskState } from '../../shared/types.ts'
@@ -50,7 +50,7 @@ export function mainTools(kit: ToolKit): readonly ToolDefinition[] {
   return [
     kit.define({
       name: 'read_file',
-      description: '只读读取任意文件或列出目录内容。用于读取任务书、日志、汇报和验收证据；单次最多返回 200KB，二进制文件和超大文件会被拒绝，需要更大范围时用 offset/limit 分段读取。',
+      description: '只读读取 sandbox 或已配置工作区内的文件或目录。用于读取任务书、汇报和验收证据；其他位置先用 copy_to_sandbox 复制进沙箱。单次最多返回 200KB，二进制文件和超大文件会被拒绝。',
       schema: z.strictObject({
         path: z.string().min(1).describe('文件或目录的路径；相对路径按当前会话的工作目录解析'),
         offset: z.number().int().min(1).optional().describe('起始行号，从 1 开始；默认 1'),
@@ -58,8 +58,13 @@ export function mainTools(kit: ToolKit): readonly ToolDefinition[] {
           .describe(`最多读取的行数，默认 ${DEFAULT_READ_LINES}，上限 ${MAX_READ_LINES}`),
       }),
       execute: async (args, exec) => {
-        // 相对路径以发起调用的会话工作目录为基准：worker/reviewer 因此落在自己的 worktree 内。
-        const target = resolve(exec.agent?.session.header.cwd ?? process.cwd(), args.path)
+        const cwd = exec.agent?.session.header.cwd ?? process.cwd()
+        let target: string
+        try {
+          target = kit.boundary === undefined ? resolve(cwd, args.path) : kit.boundary.resolvePath(args.path, { cwd, access: 'read' }).path
+        } catch (error) {
+          return kit.fail('sandbox_denied', kit.messageOf(error))
+        }
         let stats
         try {
           stats = statSync(target)
@@ -107,6 +112,25 @@ export function mainTools(kit: ToolKit): readonly ToolDefinition[] {
           end_line: offset + slice.length - 1,
           total_lines: lines.length,
           truncated,
+        }
+      },
+    }),
+
+    kit.define({
+      name: 'copy_to_sandbox',
+      description: '把 sandbox 或工作区之外的文件复制到 sandbox/inbox 后再处理；来源只读，受保护的工作台数据与应用文件不可复制。普通文件单次上限 32MB。',
+      schema: z.strictObject({
+        source: z.string().min(1).describe('来源文件的绝对路径；不能是目录、符号链接或受保护的工作台数据与应用文件'),
+        destination: z.string().min(1).optional().describe('可选的 sandbox/inbox 内相对目标路径；省略时使用文件名'),
+        overwrite: z.boolean().optional().describe('目标已存在时是否允许替换，默认拒绝'),
+      }),
+      execute: async (args, exec) => {
+        if (kit.boundary === undefined) return kit.fail('sandbox_unavailable', '严格沙箱尚未初始化，不能复制文件')
+        try {
+          const copied = kit.boundary.copyToSandbox(args.source, args.destination, args.overwrite ?? false)
+          return { ok: true, path: copied.path, bytes: copied.bytes }
+        } catch (error) {
+          return kit.fail('sandbox_denied', kit.messageOf(error))
         }
       },
     }),
@@ -175,6 +199,8 @@ export function mainTools(kit: ToolKit): readonly ToolDefinition[] {
         if (task.state !== 'draft') {
           return kit.fail('invalid_state', `任务 ${task.id} 当前是 ${task.state}；只有 draft（待派发）可以派发`)
         }
+        kit.tasks.assertTaskRepository(task)
+        kit.tasks.assertPlanPath(task)
         const repoRoot = repoRootOf(task.workdir)
         if (repoRoot === undefined) {
           return kit.fail('not_git_repo', `落地文件夹不在 git 仓库内：${task.workdir}`)
@@ -184,8 +210,8 @@ export function mainTools(kit: ToolKit): readonly ToolDefinition[] {
           return kit.fail('no_head', `仓库 ${repoRoot} 还没有可用提交，无法建立任务分支`)
         }
         const branch = `task/${task.id.toLowerCase()}`
-        const worktree = join(kit.dataDir, 'worktrees', task.id)
-        const created = createWorktree({ repoRoot, path: worktree, branch, baseRef: head.commit })
+        const worktree = kit.tasks.newWorktreePath(task.id)
+        const created = createWorktree({ repoRoot, path: worktree, branch, baseRef: head.commit, hooksPath: kit.tasks.gitHooksDir })
         if (!created.ok) {
           kit.tasks.forceState(task.id, 'failed', `worktree create failed: ${created.stderr.slice(0, 500)}`)
           return kit.fail('worktree_failed', `创建任务 worktree 失败：${created.stderr || created.stdout}`)
@@ -290,7 +316,7 @@ export function mainTools(kit: ToolKit): readonly ToolDefinition[] {
             : kit.tasks.forceState(task.id, 'failed', 'retry')
         kit.cancelTurn(failed.workerSessionId)
         await kit.whenIdle(failed.workerSessionId)
-        const worktree = failed.worktree ?? failed.workdir
+        const worktree = kit.tasks.resumeWorktree(failed)
         const session = await kit.sessions.ensure('worker', worktree, `${failed.id} ${failed.title}`, failed.id)
         // 先把状态推回 running，worker 重新起步时看到的就是可汇报的状态。
         const running = kit.tasks.forceState(failed.id, 'running', 'retry')
@@ -404,7 +430,7 @@ function dispatchBriefing(task: TaskRow, worktree: string, baseRef: string, base
     '执行要求：',
     '1. 先用 read_file 读完任务书全文，再开始工作；任务书是本次任务的唯一权威输入。',
     '2. 只按任务书“交付物”行事，不要修改任务书文件本身。',
-    '3. 所有改动都在当前 worktree 内完成，并用 git commit 提交，保证验收可复现。',
+    '3. 所有改动都在当前 worktree 内完成；完成后调用 commit_worktree 提交，不能运行 shell 或直接操作 Git。',
     '4. 需要用户决策时调用 ask_main 提问，不要自行猜测或替用户做决定。',
     '5. 进度、阻塞、完成、失败都必须调用 report_task 汇报；完成时用 kind=done。',
     '6. 不要越过任务书范围改动其他目录，也不要自行合并分支。',

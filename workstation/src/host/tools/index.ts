@@ -17,6 +17,7 @@ import { z } from 'zod'
 import type { TaskRow } from '../ledger.ts'
 import type { SessionManager } from '../sessions.ts'
 import type { SettingsStore } from '../settings.ts'
+import { guardToolExecution, workstationToolsFor, type SandboxBoundary } from '../sandbox.ts'
 import type { TaskService } from '../tasks.ts'
 import { mainTools } from './main.ts'
 import { reviewerTools } from './reviewer.ts'
@@ -35,6 +36,8 @@ export interface ToolDeps {
   readonly dataDir: string
   /** Runtime settings; plan validation reads the deployment-owned forbidden terms. */
   readonly settings?: SettingsStore
+  /** Strict path boundary; every managed agent and child passes through it. */
+  readonly boundary?: SandboxBoundary
 }
 
 /** Every tool returns one JSON object; failures are values, not exceptions. */
@@ -71,6 +74,8 @@ export interface ToolKit {
   readonly sessions: SessionManager
   /** Absolute data directory of the workbench. */
   readonly dataDir: string
+  /** Strict boundary; absent only in legacy unit tests that construct a toolkit directly. */
+  readonly boundary?: SandboxBoundary
   /** Runtime settings, when the bundle supplied them. */
   readonly settings?: SettingsStore
   /** Build one tool definition; see {@link defineJsonTool}. */
@@ -85,71 +90,6 @@ export interface ToolKit {
   readonly cancelTurn: (sessionId: string | null | undefined) => boolean
   /** Resolve after the session's active work reaches quiescence. */
   readonly whenIdle: (sessionId: string | null | undefined) => Promise<void>
-}
-
-/** Tool names of the main session: the seven workbench tools and nothing else. */
-const MAIN_TOOL_NAMES: readonly string[] = [
-  'read_file',
-  'write_plan',
-  'dispatch_task',
-  'task_board',
-  'send_task_message',
-  'stop_task',
-  'decide_task',
-]
-
-/**
- * The shell tool this platform registers.
- *
- * The bundle's presets mount exactly one shell tool: `pwsh` on Windows and
- * `bash` everywhere else (`cordis.patch.yml` disables the other by
- * `process.platform`). A name the platform never registers would be rejected
- * by `tools.restrict()`, so these lists carry only the mounted one;
- * `WorkstationRuntime.confine()` filters against the live registry as a second
- * guard for every tool name, not only this one.
- */
-const SHELL_TOOL_NAME: string = process.platform === 'win32' ? 'pwsh' : 'bash'
-
-/**
- * Tool names of a worker session: the workbench reporting tools plus the
- * official DSH tools a worker needs to change files and run verification.
- */
-const WORKER_TOOL_NAMES: readonly string[] = [
-  'read_file',
-  'report_task',
-  'ask_main',
-  'read',
-  'write',
-  'edit',
-  'glob',
-  'grep',
-  SHELL_TOOL_NAME,
-  'job_output',
-  'job_list',
-  'job_kill',
-  'web_search',
-  'web_fetch',
-  'skill',
-  'todo_write',
-  'subagent',
-]
-
-/** Tool names of a reviewer session: read-only inspection of the diff plus the verdict. */
-const REVIEWER_TOOL_NAMES: readonly string[] = [
-  'read_file',
-  'review_decide',
-  'glob',
-  'grep',
-  SHELL_TOOL_NAME,
-  'job_output',
-  'job_list',
-]
-
-/** Allowed tool names per role. */
-const ROLE_TOOLS: Readonly<Record<ToolRole, readonly string[]>> = {
-  main: MAIN_TOOL_NAMES,
-  worker: WORKER_TOOL_NAMES,
-  reviewer: REVIEWER_TOOL_NAMES,
 }
 
 /** Pattern of a ledger task id (`TASK-0001`). */
@@ -169,7 +109,7 @@ const SESSION_SCAN_LIMIT = 500
  * @returns the allowed names, in disclosure order.
  */
 export function toolNamesFor(role: ToolRole): readonly string[] {
-  return ROLE_TOOLS[role]
+  return workstationToolsFor(role)
 }
 
 /**
@@ -218,6 +158,9 @@ export function registerTools(ctx: Context, deps: ToolDeps): () => void {
   const kit = createToolKit(ctx, deps)
   const definitions = [...mainTools(kit), ...workerTools(kit), ...reviewerTools(kit)]
   const disposers = definitions.map(definition => ctx.tools.register(definition))
+  if (deps.boundary !== undefined) {
+    disposers.push(ctx.tools.guard(execution => guardToolExecution(deps.boundary as SandboxBoundary, execution)))
+  }
   return () => {
     for (const dispose of disposers.splice(0).reverse()) dispose()
   }
@@ -235,6 +178,7 @@ function createToolKit(ctx: Context, deps: ToolDeps): ToolKit {
     tasks: deps.tasks,
     sessions: deps.sessions,
     dataDir: deps.dataDir,
+    ...(deps.boundary === undefined ? {} : { boundary: deps.boundary }),
     ...(deps.settings === undefined ? {} : { settings: deps.settings }),
     define: defineJsonTool,
     fail: (code, message) => ({ ok: false, error: { code, message } }),

@@ -8,16 +8,18 @@
 #   $APP_DIR/workstation/        this bundle: lib/, package.json, cordis.patch.yml, locale/
 #   $APP_DIR/start.sh            generated launcher (DSH_HOME + node <runtime bin> --profile workstation)
 #   $DATA_DIR/profiles/workstation/   the private profile (manifest, patch layer, node_modules)
-#   $DATA_DIR/workstation/       the bundle's dataDir (ledger sqlite, tasks/, worktrees/)
+#   $DATA_DIR/workstation/       the bundle's dataDir (ledger sqlite, settings)
+#   $SANDBOX_DIR/               agent worktrees, task books, attachments, controlled inbox
 #
 # The runtime must be deployed before this script runs; it is never modified here.
 #
 # Usage:
-#   scripts/install.sh [-a APP_DIR] [-d DATA_DIR] [-p PORT] [-n NODE] [-f]
+#   scripts/install.sh [-a APP_DIR] [-d DATA_DIR] [-s SANDBOX_DIR] [-p PORT] [-n NODE] [-f]
 set -euo pipefail
 
 APP_DIR="$HOME/dsh-workstation/app"
 DATA_DIR="$HOME/dsh-workstation/data"
+SANDBOX_DIR=""
 PORT=18082
 # Empty means: use $DSH_NODE_EXECUTABLE, else node from PATH.
 NODE_BIN=''
@@ -34,10 +36,11 @@ case "$(uname -s)" in
     ;;
 esac
 
-while getopts ':a:d:p:n:fh' opt; do
+while getopts ':a:d:s:p:n:fh' opt; do
   case "$opt" in
     a) APP_DIR="$OPTARG" ;;
     d) DATA_DIR="$OPTARG" ;;
+    s) SANDBOX_DIR="$OPTARG" ;;
     p) PORT="$OPTARG" ;;
     n) NODE_BIN="$OPTARG" ;;
     f) FORCE=1 ;;
@@ -50,6 +53,44 @@ step() { printf '==> %s\n' "$1"; }
 note() { printf '    %s\n' "$1"; }
 
 BUNDLE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ -z "$SANDBOX_DIR" ]; then
+  SANDBOX_DIR="$(dirname "$DATA_DIR")/sandbox"
+fi
+canonical_target() {
+  local target="$1" suffix='' leaf parent resolved
+  case "$target" in /*) ;; *) target="$PWD/$target" ;; esac
+  while [ ! -e "$target" ] && [ ! -L "$target" ]; do
+    leaf="${target##*/}"
+    [ -n "$leaf" ] && suffix="/$leaf$suffix"
+    parent="${target%/*}"
+    [ -n "$parent" ] || parent='/'
+    target="$parent"
+  done
+  if [ -d "$target" ]; then
+    resolved="$(cd "$target" && pwd -P)"
+  else
+    parent="${target%/*}"; leaf="${target##*/}"
+    [ -n "$parent" ] || parent='/'
+    resolved="$(cd "$parent" && pwd -P)/$leaf"
+  fi
+  printf '%s%s\n' "${resolved%/}" "$suffix"
+}
+paths_overlap() {
+  local left="${1%/}" right="${2%/}"
+  [ -n "$left" ] || left='/'
+  [ -n "$right" ] || right='/'
+  if [ "$left" = "$right" ] || [ "$left" = '/' ] || [ "$right" = '/' ]; then return 0; fi
+  case "$left/" in "$right/"*) return 0 ;; esac
+  case "$right/" in "$left/"*) return 0 ;; esac
+  return 1
+}
+APP_DIR="$(canonical_target "$APP_DIR")"
+DATA_DIR="$(canonical_target "$DATA_DIR")"
+SANDBOX_DIR="$(canonical_target "$SANDBOX_DIR")"
+if paths_overlap "$APP_DIR" "$DATA_DIR" || paths_overlap "$APP_DIR" "$SANDBOX_DIR" || paths_overlap "$DATA_DIR" "$SANDBOX_DIR"; then
+  echo "AppDir, DataDir and SandboxDir must be separate sibling trees: '$APP_DIR', '$DATA_DIR', '$SANDBOX_DIR'" >&2
+  exit 1
+fi
 APP_BUNDLE_DIR="$APP_DIR/workstation"
 PROFILE_DIR="$DATA_DIR/profiles/workstation"
 DATA_WORK_DIR="$DATA_DIR/workstation"
@@ -110,10 +151,15 @@ fi
 
 step '创建目录'
 for directory in "$APP_DIR" "$DATA_DIR" "$PROFILE_DIR" "$DATA_WORK_DIR" \
-                 "$DATA_WORK_DIR/tasks" "$DATA_WORK_DIR/worktrees"; do
+                 "$SANDBOX_DIR" "$SANDBOX_DIR/inbox" \
+                 "$SANDBOX_DIR/worktrees" "$SANDBOX_DIR/.dsh-workstation/tasks/attachments"; do
   mkdir -p "$directory"
   note "$directory"
 done
+APP_BUNDLE_DIR="$APP_DIR/workstation"
+PROFILE_DIR="$DATA_DIR/profiles/workstation"
+DATA_WORK_DIR="$DATA_DIR/workstation"
+RUNTIME_BIN="$APP_DIR/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js"
 
 # ---- 3. Bundle files --------------------------------------------------------
 
@@ -194,14 +240,32 @@ quote_yaml() {
 
 PROFILE_PATCH="$PROFILE_DIR/cordis.patch.yml"
 DATA_DIR_LINE="    dataDir: $(quote_yaml "$DATA_WORK_DIR")"
+APP_DIR_LINE="    appDir: $(quote_yaml "$APP_DIR")"
+SANDBOX_DIR_LINE="    sandboxDir: $(quote_yaml "$SANDBOX_DIR")"
+if [ -f "$PROFILE_PATCH" ]; then
+  WORKSTATION_ROW=$(awk '/^[[:space:]]*-[[:space:]]*id:[[:space:]]*"?dsh-workstation"?[[:space:]]*$/ { inrow=1; next } inrow && /^-[[:space:]]/ { exit } inrow { print }' "$PROFILE_PATCH")
+else
+  WORKSTATION_ROW=''
+fi
 
 if [ -f "$PROFILE_PATCH" ]; then
-  if grep -Eq '^[[:space:]]+dataDir[[:space:]]*:' "$PROFILE_PATCH"; then
+  MISSING_PATCH_LINES=''
+  if ! printf '%s\n' "$WORKSTATION_ROW" | grep -Eq '^[[:space:]]+dataDir[[:space:]]*:'; then
+    MISSING_PATCH_LINES="$DATA_DIR_LINE"
+  fi
+  if ! printf '%s\n' "$WORKSTATION_ROW" | grep -Eq '^[[:space:]]+appDir[[:space:]]*:'; then
+    if [ -n "$MISSING_PATCH_LINES" ]; then MISSING_PATCH_LINES="$MISSING_PATCH_LINES"$'\n'; fi
+    MISSING_PATCH_LINES="$MISSING_PATCH_LINES$APP_DIR_LINE"
+  fi
+  if ! printf '%s\n' "$WORKSTATION_ROW" | grep -Eq '^[[:space:]]+sandboxDir[[:space:]]*:'; then
+    if [ -n "$MISSING_PATCH_LINES" ]; then MISSING_PATCH_LINES="$MISSING_PATCH_LINES"$'\n'; fi
+    MISSING_PATCH_LINES="$MISSING_PATCH_LINES$SANDBOX_DIR_LINE"
+  fi
+  if [ -z "$MISSING_PATCH_LINES" ]; then
     note "保留已有 patch 层（未改动）：$PROFILE_PATCH"
   else
-    # Keep every user line and add dataDir to the existing dsh-workstation row,
-    # so no other config field is replaced by a duplicate row.
-    awk -v ins="$DATA_DIR_LINE" '
+    # Keep every user line and add missing Host fields to the existing row.
+    awk -v ins="$MISSING_PATCH_LINES" '
       { lines[NR] = $0 }
       END {
         n = NR
@@ -235,17 +299,19 @@ if [ -f "$PROFILE_PATCH" ]; then
       }
     ' "$PROFILE_PATCH" > "$PROFILE_PATCH.tmp"
     mv "$PROFILE_PATCH.tmp" "$PROFILE_PATCH"
-    note "保留已有 patch 层，并补上缺失的 dataDir：$PROFILE_PATCH"
+    note "保留已有 patch 层，并补上缺失的 Host 配置：$PROFILE_PATCH"
   fi
 else
   {
     echo '# dsh-workstation profile layer, applied after every bundle layer.'
     echo '#'
     echo '# `config.dataDir` is required by the dsh-workstation Host plugin: the ledger'
-    echo '# database, task plans, and task worktrees live under it.'
+    echo '# database and settings live under it; task worktrees and plans live under sandboxDir.'
     echo '- id: dsh-workstation'
     echo '  config:'
     echo "$DATA_DIR_LINE"
+    echo "$APP_DIR_LINE"
+    echo "$SANDBOX_DIR_LINE"
   } > "$PROFILE_PATCH"
   note "写入基础 patch 层：$PROFILE_PATCH"
 fi
@@ -296,6 +362,7 @@ printf '\n安装完成（未启动任何进程）。\n'
 printf '  启动器：  %s\n' "$APP_DIR/start.sh"
 printf '  DSH_HOME：%s\n' "$DATA_DIR"
 printf '  dataDir： %s\n' "$DATA_WORK_DIR"
+printf '  sandbox： %s\n' "$SANDBOX_DIR"
 printf '\n下一步：\n'
 printf '  1. 确认 runtime 可用：%s %s --version\n' "$NODE_BIN" "$RUNTIME_BIN"
 printf '  2. 启动：        %s\n' "$APP_DIR/start.sh"

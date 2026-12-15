@@ -25,6 +25,10 @@ export const inject = ['agents', 'sessionController', 'sessionPersistence', 'per
 export interface Config {
   /** Absolute data directory: ledger database, task plans, worktrees, settings. */
   readonly dataDir: string
+  /** Absolute installation sandbox directory: agent worktrees, plans, attachments and inbox. */
+  readonly sandboxDir?: string
+  /** Optional absolute installation app directory, protected from agent access. */
+  readonly appDir?: string
 }
 
 /**
@@ -40,5 +44,5 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const runtime = new WorkstationRuntime(ctx, config)
   ctx.effect(() => () => runtime.stop())
   await runtime.start()
-  ctx.logger.info('dsh-workstation ready; dataDir=%s', config.dataDir)
+  ctx.logger.info('dsh-workstation ready; dataDir=%s sandboxDir=%s', config.dataDir, runtime.sandboxDir)
 }

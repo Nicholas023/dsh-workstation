@@ -11,6 +11,7 @@
  * @module dsh-workstation/host/git
  */
 import { execFileSync } from 'node:child_process'
+import { StringDecoder } from 'node:string_decoder'
 import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 
@@ -19,6 +20,43 @@ export interface GitResult {
   readonly ok: boolean
   readonly stdout: string
   readonly stderr: string
+}
+
+/** Options for Host-owned Git operations that must not run repository hooks. */
+export interface GitOptions {
+  /** Empty, Host-owned directory used as `core.hooksPath`. */
+  readonly hooksPath?: string
+  /** Remove inherited Git redirection variables before invoking Git. */
+  readonly isolateEnvironment?: boolean
+}
+
+/** Git configuration keys whose command values must never run from a workspace. */
+function disabledDriverOptions(cwd: string, env: NodeJS.ProcessEnv, hooksPath?: string): string[] {
+  const argv = ['-c', `safe.directory=${cwd}`, '-C', cwd, 'config', '--local', '--name-only', '--get-regexp', '^(filter\..*\.(clean|smudge|process|required)|merge\..*\.driver|diff\..*\.command)$']
+  let keys: string[] = []
+  try {
+    const output = execFileSync('git', argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env })
+    keys = output.split(/\r?\n/).filter(Boolean)
+  } catch {
+    // No local filters or custom drivers is the ordinary case.
+  }
+  const options = new Set<string>()
+  const filters = new Set<string>()
+  for (const key of keys) {
+    const filter = /^filter\.(.+)\.(?:clean|smudge|process|required)$/i.exec(key)
+    if (filter?.[1] !== undefined) filters.add(filter[1])
+    else if (/^(?:merge\..*\.driver|diff\..*\.command)$/i.test(key)) options.add(key)
+  }
+  for (const driver of filters) {
+    for (const action of ['clean', 'smudge', 'process']) options.add(`filter.${driver}.${action}`)
+    options.add(`filter.${driver}.required`)
+  }
+  if (hooksPath !== undefined) options.add('core.hooksPath')
+  return [...options].flatMap(key => {
+    if (key.toLowerCase() === 'core.hookspath') return ['-c', `${key}=${hooksPath}`]
+    const value = /\.required$/i.test(key) ? 'false' : ''
+    return ['-c', `${key}=${value}`]
+  })
 }
 
 /** Default file-count ceiling for automatic repository creation. */
@@ -34,13 +72,20 @@ export const AUTO_INIT_SCAN_TIMEOUT_MS = 30_000
 export const AUTO_INIT_INVALID_NAME_SAMPLE = 20
 
 /** Run git in `cwd`; returns stdout/stderr and never throws for a non-zero exit. */
-export function git(cwd: string, args: readonly string[]): GitResult {
+export function git(cwd: string, args: readonly string[], options: GitOptions = {}): GitResult {
   try {
     // A copied or migrated directory can be owned by another Windows SID;
     // git then refuses every command with "dubious ownership". Trust exactly
     // the directory being operated on, per command, without touching the
     // user's global git configuration.
-    const stdout = execFileSync('git', ['-c', `safe.directory=${cwd}`, '-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const env = { ...process.env }
+    for (const key of Object.keys(env)) if (/^GIT_/i.test(key)) delete env[key]
+    env['GIT_CONFIG_NOSYSTEM'] = '1'
+    env['GIT_CONFIG_GLOBAL'] = process.platform === 'win32' ? 'NUL' : '/dev/null'
+    const config = ['-c', `safe.directory=${cwd}`]
+    config.push('-c', 'core.fsmonitor=false', '-c', `core.attributesFile=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`, '-c', 'diff.external=', '-c', 'diff.trustExitCode=false')
+    config.push(...disabledDriverOptions(cwd, env, options.hooksPath))
+    const stdout = execFileSync('git', [...config, '-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env })
     return { ok: true, stdout: stdout.trimEnd(), stderr: '' }
   } catch (error) {
     const failure = error as { stdout?: string | Buffer; stderr?: string | Buffer }
@@ -86,15 +131,17 @@ export function createWorktree(input: {
   readonly path: string
   readonly branch: string
   readonly baseRef: string
+  readonly hooksPath?: string
 }): GitResult {
-  return git(input.repoRoot, ['worktree', 'add', '-b', input.branch, input.path, input.baseRef])
+  return git(input.repoRoot, ['worktree', 'add', '-b', input.branch, input.path, input.baseRef], { hooksPath: input.hooksPath, isolateEnvironment: true })
 }
 
 /** Remove a worktree and its task branch; best effort, returns the first failure. */
-export function removeWorktree(repoRoot: string, path: string, branch: string): GitResult {
-  const removed = git(repoRoot, ['worktree', 'remove', '--force', path])
-  const pruned = git(repoRoot, ['worktree', 'prune'])
-  const deleted = git(repoRoot, ['branch', '-D', branch])
+export function removeWorktree(repoRoot: string, path: string, branch: string, hooksPath?: string): GitResult {
+  const options = { hooksPath, isolateEnvironment: true }
+  const removed = git(repoRoot, ['worktree', 'remove', '--force', path], options)
+  const pruned = git(repoRoot, ['worktree', 'prune'], options)
+  const deleted = git(repoRoot, ['branch', '-D', branch], options)
   if (!removed.ok) return removed
   if (!pruned.ok) return pruned
   return deleted
@@ -109,8 +156,8 @@ export function commitCount(worktree: string, baseCommit: string): number {
 }
 
 /** Merge `branch` into the branch checked out in `repoRoot` with a merge commit. */
-export function mergeBranch(repoRoot: string, branch: string, message: string): GitResult {
-  return git(repoRoot, ['merge', '--no-ff', '--no-edit', '-m', message, branch])
+export function mergeBranch(repoRoot: string, branch: string, message: string, hooksPath?: string): GitResult {
+  return git(repoRoot, ['-c', 'merge.gpgSign=false', 'merge', '--no-ff', '--no-edit', '--no-gpg-sign', '-m', message, branch], { hooksPath, isolateEnvironment: true })
 }
 
 /** Abort an in-progress merge after a conflict. */
@@ -122,6 +169,31 @@ export function abortMerge(repoRoot: string): GitResult {
 export function diffAgainstBase(worktree: string, baseCommit: string): string {
   const result = git(worktree, ['diff', '--stat', baseCommit, 'HEAD'])
   return result.ok ? result.stdout : result.stderr
+}
+
+/** Read a bounded text-only diff between two task commits without using filters. */
+export function readTaskDiff(worktree: string, baseCommit: string, maxBytes = 512 * 1024): { readonly text: string; readonly truncated: boolean } {
+  const args = ['-c', `safe.directory=${worktree}`, '-c', 'core.fsmonitor=false', '-c', `core.attributesFile=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`, '-c', 'diff.external=', '-c', 'diff.trustExitCode=false', '-C', worktree, 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--no-prefix', baseCommit, 'HEAD', '--', '.', ':(exclude)**/.git/**']
+  try {
+    const child = execFileSync('git', args, {
+      encoding: 'buffer',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' },
+      maxBuffer: maxBytes + 1024 * 1024,
+    })
+    const bytes = Buffer.isBuffer(child) ? child : Buffer.from(child)
+    const truncated = bytes.byteLength > maxBytes
+    const decoder = new StringDecoder('utf8')
+    return { text: decoder.write(bytes.subarray(0, maxBytes)) + decoder.end(), truncated }
+  } catch (error) {
+    const failure = error as { stdout?: Buffer | string; stderr?: Buffer | string }
+    const outputValue = failure.stdout ?? failure.stderr ?? ''
+    const output = Buffer.isBuffer(outputValue) ? outputValue : Buffer.from(outputValue, 'utf8')
+    const truncated = output.byteLength > maxBytes
+    const decoder = new StringDecoder('utf8')
+    const text = decoder.write(output.subarray(0, maxBytes)) + decoder.end()
+    return { text: `${text}\n[diff 读取失败或超过输出上限]`, truncated: truncated || output.byteLength > 0 }
+  }
 }
 
 /** Files changed by the task branch, one per line. */
@@ -138,6 +210,8 @@ export interface EnsureRepositoryOptions {
   readonly maxBytes?: number
   /** Wall-clock budget for the directory scan; defaults to 30 seconds. */
   readonly scanTimeoutMs?: number
+  /** Host-owned empty hooks directory. */
+  readonly hooksPath?: string
 }
 
 /**
@@ -406,14 +480,15 @@ export function ensureRepository(workdir: string, options: EnsureRepositoryOptio
     }
   }
 
-  const initialized = git(workdir, ['init', '-b', 'main'])
+  const isolation = { hooksPath: options.hooksPath ?? join(workdir, '.git', 'dsh-disabled-hooks'), isolateEnvironment: true }
+  const initialized = git(workdir, ['init', '-b', 'main'], isolation)
   if (!initialized.ok) return gitFailure('git init -b main', initialized)
 
   // Windows long paths are needed by deep project trees; literal line endings
   // keep the baseline commit from rewriting every text file on checkout.
-  const longPaths = git(workdir, ['config', 'core.longpaths', 'true'])
+  const longPaths = git(workdir, ['config', 'core.longpaths', 'true'], isolation)
   if (!longPaths.ok) return gitFailure('git config core.longpaths true', longPaths)
-  const autocrlf = git(workdir, ['config', 'core.autocrlf', 'false'])
+  const autocrlf = git(workdir, ['config', 'core.autocrlf', 'false'], isolation)
   if (!autocrlf.ok) return gitFailure('git config core.autocrlf false', autocrlf)
 
   const gitignorePath = join(workdir, '.gitignore')
@@ -433,11 +508,11 @@ export function ensureRepository(workdir: string, options: EnsureRepositoryOptio
     }
   }
 
-  const added = git(workdir, ['add', '-A'])
+  const added = git(workdir, ['add', '-A'], isolation)
   if (!added.ok) return gitFailure('git add -A', added)
 
   const subject = `init: ${basename(workdir)} baseline before organize`
-  const committed = git(workdir, ['-c', 'user.name=dsh', '-c', 'user.email=dsh@local', 'commit', '-m', subject])
+  const committed = git(workdir, ['-c', 'user.name=dsh', '-c', 'user.email=dsh@local', '-c', 'commit.gpgSign=false', 'commit', '--no-gpg-sign', '-m', subject], isolation)
   if (!committed.ok) return gitFailure(`git commit -m "${subject}"`, committed)
 
   return {

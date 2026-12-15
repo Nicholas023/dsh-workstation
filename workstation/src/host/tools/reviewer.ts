@@ -27,6 +27,36 @@ const REVIEWABLE_STATES: readonly string[] = ['submitted', 'reviewing']
 export function reviewerTools(kit: ToolKit): readonly ToolDefinition[] {
   return [
     kit.define({
+      name: 'read_task_plan',
+      description: '只读获取台账中当前验收任务的任务书，Host 最多返回 128 KiB；不可选择其他任务或路径。',
+      schema: z.strictObject({}),
+      execute: async (_args, exec) => {
+        const task = kit.taskOfSession('reviewer', exec.agent?.id)
+        if (task === undefined) return kit.fail('no_task', '当前会话不是任何任务的 reviewer')
+        try {
+          const plan = kit.tasks.readTaskPlan(task.id)
+          return { ok: true, task_id: task.id, plan: plan.text, truncated: plan.truncated }
+        } catch (error) {
+          return kit.fail('plan_unavailable', kit.messageOf(error))
+        }
+      },
+    }),
+    kit.define({
+      name: 'read_task_diff',
+      description: '只读获取当前验收任务从基线到已提交 HEAD 的文本 diff。Host 最多返回 512 KiB；不可选择其他任务、路径或提交区间。',
+      schema: z.strictObject({}),
+      execute: async (_args, exec) => {
+        const task = kit.taskOfSession('reviewer', exec.agent?.id)
+        if (task === undefined) return kit.fail('no_task', '当前会话不是任何任务的 reviewer')
+        try {
+          const diff = kit.tasks.readTaskDiff(task.id, task.worktree ?? '')
+          return { ok: true, task_id: task.id, diff: diff.text, truncated: diff.truncated }
+        } catch (error) {
+          return kit.fail('diff_unavailable', kit.messageOf(error))
+        }
+      },
+    }),
+    kit.define({
       name: 'review_decide',
       description: '给出本轮验收结论。pass 会合并任务分支（无提交的文档/数据任务只归档）并唤醒主会话；reject 会把理由发回 worker 要求返工，连续第 3 次驳回将升级为人工决策。evidence 必须给出可核对的文件或命令证据。',
       schema: z.strictObject({
@@ -48,6 +78,7 @@ export function reviewerTools(kit: ToolKit): readonly ToolDefinition[] {
           return kit.fail('invalid_state', `任务 ${task.id} 当前是 ${task.state}；只有 submitted/reviewing 可以验收`)
         }
         if (args.verdict === 'pass') {
+          kit.tasks.resumeWorktree(task)
           const failed = args.checks.filter(check => !check.ok)
           if (failed.length > 0) {
             return kit.fail('checks_failed',

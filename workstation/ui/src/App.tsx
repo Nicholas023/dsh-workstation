@@ -9,7 +9,7 @@
  * The sidebar collapses to a 64 px icon rail below 900 px; the pages are
  * single-column and keep working without the labels.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { board, health } from './api'
 import { isOpenState, usePolled } from './lib'
@@ -86,6 +86,12 @@ export default function App(): ReactElement {
 
   const openTasks = (boardPoll.data?.items ?? []).filter(task => isOpenState(task.state))
 
+  /** Keep the browser tab title in step with the current destination. */
+  useEffect(() => {
+    const label = NAV.find(entry => entry.key === page)?.label ?? '工作台'
+    document.title = `${label} · 超级 Agent 工作台`
+  }, [page])
+
   /** Switch destination; leaving the board clears the one-shot filter. */
   const go = (next: PageKey): void => {
     setPage(next)
@@ -118,13 +124,12 @@ export default function App(): ReactElement {
   const needsSetup = healthPoll.data?.needsSetup === true && !setupDismissed
 
   return (
-    <div className="shell">
+    <div className="shell" data-page={page}>
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">DSH</span>
           <div className="brand-text">
             <span className="brand-title">超级 Agent 工作台</span>
-            <span className="brand-sub">Task Workbench</span>
           </div>
         </div>
 

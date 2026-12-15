@@ -8,22 +8,13 @@
  * @module dsh-workstation/host/settings
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { DEFAULT_AUTO_INIT_MAX_BYTES, DEFAULT_AUTO_INIT_MAX_FILES } from './git.ts'
 import { OPEN_STATES } from '../shared/types.ts'
 import type { TaskState, WorkstationSettings } from '../shared/types.ts'
 
-/**
- * Default workspace root for a fresh install.
- *
- * The main session browses projects from here instead of the data directory. Windows keeps the
- * documented `D:\DSH-Files-v2` location; on POSIX hosts the same name lives under the home
- * directory, because `SettingsStore.save` rejects a root that is not absolute there.
- */
-export const DEFAULT_WORKSPACE_ROOT = process.platform === 'win32'
-  ? 'D:\\DSH-Files-v2'
-  : resolve(homedir(), 'DSH-Files-v2')
+/** No workspace is granted until the operator chooses one. */
+export const DEFAULT_WORKSPACE_ROOT = ''
 
 /** Default settings; the model routes stay blank until the user completes onboarding. */
 export const DEFAULT_SETTINGS: WorkstationSettings = {
@@ -35,7 +26,7 @@ export const DEFAULT_SETTINGS: WorkstationSettings = {
     reviewer: { model: { provider: '', model: '' } },
   },
   reviewRules: [
-    '必须实际运行仓库已有的构建、测试和类型检查命令；命令失败即驳回。',
+    '按验收标准核对可信运行方提供的构建、测试和类型检查证据，不得声称自行运行命令。',
     '必须逐条对照任务书的验收标准，并给出证据：命令输出、diff 位置、运行结果。',
     '代码审查只审本次任务的 diff，不审全局；关注明显 bug、安全风险、敏感信息和与任务目标不符的改动。',
     '缺证据、结论含糊、只说“看起来没问题”均驳回。',
@@ -66,22 +57,11 @@ export const DEFAULT_SETTINGS: WorkstationSettings = {
   // Desktop toasts are on unless the user turns them off; every failure to show
   // one is logged and never blocks the task transition that caused it.
   notifications: true,
-  // Installed plugins stay out of the three role sessions until the user names
-  // their tools here; the empty lists are the default, not an oversight.
+  // Keep the saved names for compatibility. Strict roles never grant extra tools.
   extraTools: { main: [], worker: [], reviewer: [] },
 }
 
-/**
- * Resolve the workspace root a stored document declares.
- *
- * `workspaceRoot` was added after the first settings files were written, so an
- * absent, blank, or non-absolute value is read as "not configured yet" and
- * becomes the default. Only the load path is this permissive: {@link
- * SettingsStore.save} refuses a value the user typed that could never be the
- * main session's working directory.
- * @param value - raw `workspaceRoot` of the document.
- * @returns an absolute directory path.
- */
+/** An absent or unusable setting never grants access to a default directory. */
 function resolveWorkspaceRoot(value: string | undefined): string {
   const trimmed = value?.trim() ?? ''
   return trimmed.length > 0 && isAbsolute(trimmed) ? trimmed : DEFAULT_SETTINGS.workspaceRoot
@@ -312,11 +292,8 @@ export class SettingsStore {
   /**
    * Replace settings with a validated document and persist atomically.
    *
-   * The only cross-field rule is that `workspaceRoot` must be absolute: a
-   * relative path can never become the main session's working directory. The
-   * directory itself may be missing, unmounted, or created later — the
-   * runtime falls back to the data directory at start-up instead of failing a
-   * save over a drive that happens to be offline. A document that omits
+   * An empty root revokes the optional workspace. The runtime checks a
+   * nonempty absolute directory before saving. A document that omits
    * `notifications` keeps the stored switch, so an older Client saving the rest
    * of the page cannot re-enable notifications the user turned off. A document
    * that omits `extraTools` likewise keeps the stored authorizations; a supplied
@@ -329,7 +306,7 @@ export class SettingsStore {
    */
   save(next: WorkstationSettings): WorkstationSettings {
     const workspaceRoot = next.workspaceRoot.trim()
-    if (!isAbsolute(workspaceRoot)) {
+    if (workspaceRoot.length > 0 && !isAbsolute(workspaceRoot)) {
       throw new Error(`workspaceRoot 必须是绝对路径：${next.workspaceRoot}`)
     }
     // 请求体是 HTTP 送来的 JSON：老版本设置页回存时不会带 extraTools，

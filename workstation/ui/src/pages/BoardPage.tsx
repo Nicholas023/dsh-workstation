@@ -6,14 +6,14 @@
  * triggered from the UI: stop and terminate ask for a second confirmation, and
  * a rejected action is reported with the Host's own message.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { act, basename, board, relativeTime, taskDetail } from '../api'
 import { describeError, formatClock, isToday, isOpenState, stateTone, truncate, usePolled } from '../lib'
 import type {
   ReviewCheck, ReviewRecord, TaskDetail, TaskRecord, TaskReport, TaskState,
 } from '../types'
-import { BOARD_COLUMNS, OPEN_STATES, STATE_LABELS } from '../types'
+import { ALL_STATES, BOARD_COLUMNS, OPEN_STATES, STATE_LABELS } from '../types'
 
 /** Lifecycle actions the board may request, mirroring the Host contract. */
 type BoardAction = 'stop' | 'retry' | 'cancel' | 'continue' | 'terminate'
@@ -28,11 +28,16 @@ interface ActionSpec {
   readonly needsConfirm: boolean
 }
 
+/** States the Host accepts for a terminate request (passed, done and cancelled are final). */
+const TERMINABLE_STATES: readonly TaskState[] = ALL_STATES.filter(state =>
+  state !== 'passed' && state !== 'done' && state !== 'cancelled',
+)
+
 /** The three actions the board exposes; retry/cancel stay with the main session. */
 const ACTION_SPECS: readonly ActionSpec[] = [
   { action: 'stop', label: '停止', allowed: ['queued', 'running', 'blocked', 'rejected', 'submitted', 'reviewing'], needsConfirm: true },
-  { action: 'continue', label: '继续', allowed: ['escalated', 'blocked', 'rejected'], needsConfirm: false },
-  { action: 'terminate', label: '终止', allowed: OPEN_STATES, needsConfirm: true },
+  { action: 'continue', label: '继续', allowed: ['escalated'], needsConfirm: false },
+  { action: 'terminate', label: '终止', allowed: TERMINABLE_STATES, needsConfirm: true },
 ]
 
 /** Chinese labels of the report kinds. */
@@ -85,6 +90,44 @@ function TaskDrawer(props: DrawerProps): ReactElement {
   const [pending, setPending] = useState<BoardAction | null>(null)
   const [acting, setActing] = useState<BoardAction | null>(null)
   const [actionError, setActionError] = useState<string | undefined>(undefined)
+  const closeRef = useRef<HTMLButtonElement | null>(null)
+  const drawerRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeRef.current?.focus()
+    const onKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key !== 'Tab') return
+      const drawer = drawerRef.current
+      if (drawer === null) return
+      const focusable = Array.from(drawer.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )).filter(element => element.getClientRects().length > 0)
+      if (focusable.length === 0) {
+        event.preventDefault()
+        return
+      }
+      const first = focusable[0]!
+      const last = focusable[focusable.length - 1]!
+      if (event.shiftKey) {
+        if (document.activeElement === first || !drawer.contains(document.activeElement)) {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if (document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+      previous?.focus()
+    }
+  }, [])
 
   const task = props.task
   const reports = (props.detail?.reports ?? []).slice(-5).reverse()
@@ -110,17 +153,17 @@ function TaskDrawer(props: DrawerProps): ReactElement {
   return (
     <>
       <button type="button" className="drawer-scrim" aria-label="关闭详情" onClick={props.onClose} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label={`任务 ${task.id} 详情`}>
+      <aside ref={drawerRef} className="drawer" role="dialog" aria-modal="true" aria-label={`任务 ${task.id} 详情`}>
         <header className="drawer-head">
           <div className="drawer-head-main">
             <p className="mono drawer-id">{task.id}</p>
             <h2 className="drawer-title">{task.title}</h2>
             <span className={`badge tone-${stateTone(task.state)}`}>{STATE_LABELS[task.state]}</span>
           </div>
-          <button type="button" className="btn ghost" onClick={props.onClose}>关闭</button>
+          <button ref={closeRef} type="button" className="btn ghost" onClick={props.onClose}>关闭</button>
         </header>
 
-        <div className="drawer-body">
+        <div className="drawer-body" tabIndex={-1}>
           {props.detailError !== undefined
             ? <p className="banner banner-error">读取任务详情失败：{props.detailError}</p>
             : null}
@@ -289,8 +332,11 @@ export function BoardPage(props: BoardPageProps): ReactElement {
   const [search, setSearch] = useState('')
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [selectedId, setSelectedId] = useState<string | null>(props.initialTaskId)
+  const showingAll = ALL_STATES.every(state => activeStates.has(state))
+  const showingOpen = OPEN_STATES.every(state => activeStates.has(state))
+    && !ALL_STATES.some(state => !OPEN_STATES.includes(state) && activeStates.has(state))
 
-  const loadBoard = useCallback((signal: AbortSignal) => board(null, 300, signal), [])
+  const loadBoard = useCallback((signal: AbortSignal) => board(ALL_STATES, 300, signal), [])
   const page = usePolled(loadBoard, 2000, autoRefresh)
 
   const loadDetail = useCallback(
@@ -346,6 +392,10 @@ export function BoardPage(props: BoardPageProps): ReactElement {
   }
 
   const selectedTask = items.find(task => task.id === selectedId)
+  const shownTotal = BOARD_COLUMNS.reduce((count, column) => {
+    const columnStates = column.states.filter(state => activeStates.has(state))
+    return count + (columnStates.length === 0 ? 0 : items.filter(task => columnStates.includes(task.state) && matches(task)).length)
+  }, 0)
 
   return (
     <div className="page">
@@ -389,8 +439,22 @@ export function BoardPage(props: BoardPageProps): ReactElement {
           })}
         </div>
         <div className="toolbar-right">
-          <button type="button" className="btn ghost" onClick={() => { setActiveStates(new Set(OPEN_STATES)) }}>只看未结</button>
-          <button type="button" className="btn ghost" onClick={() => { setActiveStates(new Set(BOARD_COLUMNS.flatMap(column => column.states))) }}>显示全部</button>
+          <button
+            type="button"
+            className={showingOpen ? 'btn is-active' : 'btn ghost'}
+            aria-pressed={showingOpen}
+            onClick={() => { setActiveStates(new Set(OPEN_STATES)) }}
+          >
+            只看未结
+          </button>
+          <button
+            type="button"
+            className={showingAll ? 'btn is-active' : 'btn ghost'}
+            aria-pressed={showingAll}
+            onClick={() => { setActiveStates(new Set(BOARD_COLUMNS.flatMap(column => column.states))) }}
+          >
+            显示全部
+          </button>
           <label className="checkbox-label">
             <input type="checkbox" checked={autoRefresh} onChange={event => { setAutoRefresh(event.target.checked) }} />
             自动刷新（2s）
@@ -401,7 +465,21 @@ export function BoardPage(props: BoardPageProps): ReactElement {
 
       {page.error !== undefined ? <p className="banner banner-error">读取看板失败：{page.error}</p> : null}
 
+      {page.loading && page.data === undefined && page.error === undefined
+        ? (
+          <p className="loading-text" role="status" aria-busy="true">正在读取任务看板…</p>
+        )
+        : (
       <div className="board-scroll">
+        {items.length > 0 && shownTotal === 0
+          ? (
+            <div className="board-empty" role="status">
+              <p className="board-empty-title">没有匹配的任务</p>
+              <p className="muted-text">试试换个关键词，或恢复显示全部状态。</p>
+              <button type="button" className="btn" onClick={() => { setSearch(''); setActiveStates(new Set(ALL_STATES)) }}>清除筛选</button>
+            </div>
+          )
+          : null}
         <div className="board-columns">
           {BOARD_COLUMNS.map(column => {
             const columnStates = column.states.filter(state => activeStates.has(state))
@@ -411,7 +489,7 @@ export function BoardPage(props: BoardPageProps): ReactElement {
                 .filter(task => columnStates.includes(task.state) && matches(task))
                 .sort((left, right) => right.lastActivityAt.localeCompare(left.lastActivityAt))
             return (
-              <section className="column" key={column.key} aria-label={column.label}>
+              <section className={`column tone-${stateTone(column.states[0])}`} key={column.key} aria-label={column.label}>
                 <header className="column-head">
                   <span className={`dot tone-${stateTone(column.states[0])}`} aria-hidden="true" />
                   <span className="column-title">{column.label}</span>
@@ -427,17 +505,17 @@ export function BoardPage(props: BoardPageProps): ReactElement {
                         className={task.id === selectedId ? 'board-card board-card-selected' : 'board-card'}
                         onClick={() => { setSelectedId(task.id) }}
                       >
-                        <div className="card-top">
+                        <span className="card-top">
                           <span className="mono">{task.id}</span>
                           <span className={`dot tone-${stateTone(task.state)}`} aria-hidden="true" />
-                        </div>
-                        <p className="card-title">{task.title}</p>
-                        <p className="card-dir" title={task.workdir}>{basename(task.workdir)}</p>
-                        <div className="card-meta">
+                        </span>
+                        <span className="card-title">{task.title}</span>
+                        <span className="card-dir" title={task.workdir}>{basename(task.workdir)}</span>
+                        <span className="card-meta">
                           <span className={`badge tone-${stateTone(task.state)}`}>{STATE_LABELS[task.state]}</span>
                           <span>验收 {task.reviewRound} 轮</span>
-                        </div>
-                        <p className="card-foot">{relativeTime(task.lastActivityAt)}</p>
+                        </span>
+                        <span className="card-foot">{relativeTime(task.lastActivityAt)}</span>
                       </button>
                     ))}
                 </div>
@@ -446,6 +524,7 @@ export function BoardPage(props: BoardPageProps): ReactElement {
           })}
         </div>
       </div>
+        )}
 
       {selectedTask !== undefined
         ? (

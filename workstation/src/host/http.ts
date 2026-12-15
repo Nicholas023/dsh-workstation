@@ -126,7 +126,7 @@ export interface WorkstationApi {
   /** Current settings. */
   settings(): WorkstationSettings
   /** Save settings. */
-  saveSettings(next: WorkstationSettings): WorkstationSettings
+  saveSettings(next: WorkstationSettings): Promise<WorkstationSettings>
   /**
    * 备份工作台数据目录：`tasks/`、`settings.json`、`workstation.sqlite`
    * 复制到 `<dataDir>/backups/<yyyyMMdd-HHmmss>/`。
@@ -246,7 +246,7 @@ async function route(req: IncomingMessage, res: ServerResponse, ctx: Context, ap
       return
     }
     if (method === 'PUT') {
-      json(res, 200, api.saveSettings(await readJson(req) as WorkstationSettings))
+      json(res, 200, await api.saveSettings(await readJson(req) as WorkstationSettings))
       return
     }
   }

@@ -17,19 +17,19 @@
       server.pid, server.*.log          written by launch.ps1 at run time
     D:\dsh-workstation\data\            DSH_HOME: profiles/, session stores
       profiles\workstation\             the private profile: package.json, cordis.patch.yml, node_modules\
-      workstation\                      the bundle's dataDir: ledger sqlite, tasks/, worktrees/
+      workstation\                      the bundle's dataDir: ledger sqlite and settings
 
   What this script does, in order:
     0. check the deployed runtime (<AppDir>\runtime\...) and resolve the node executable;
-    1. create the app, data, profile, and bundle-data directories;
+    1. create the app, data, sandbox, profile, and bundle-data directories;
     2. copy this bundle's lib\, package.json, cordis.patch.yml, and locale\ (when present)
        into <AppDir>\workstation, replacing a previous copy only with -Force;
     3. write the profile manifest (<DataDir>\profiles\workstation\package.json) whose
        dependencies link back to <AppDir>\workstation and whose dsh.profile.bundles list
        @deepseek-ai/dsh-base, @deepseek-ai/dsh-web-app, and dsh-workstation in that order;
     4. write the profile's own patch layer, which supplies the required
-       `dsh-workstation` config.dataDir; an existing layer is kept and only gets a
-       missing dataDir field added, so -Force never erases operator configuration;
+       `dsh-workstation` dataDir, appDir and sandboxDir settings. Only
+       missing fields are added, so -Force never erases operator configuration;
     5. link <DataDir>\profiles\workstation\node_modules\dsh-workstation to the installed
        bundle, so DSH resolves the bundle name from the profile directory;
     6. write <AppDir>\start.ps1, the launcher that sets DSH_HOME and runs the runtime bin
@@ -38,7 +38,7 @@
        <AppDir>, draw <AppDir>\icon.ico, and create the desktop and Start Menu
        shortcuts that run powershell -WindowStyle Hidden -File launch.ps1.
 
-  The script installs only into -AppDir and -DataDir. It writes nothing inside a running
+  The script installs into -AppDir, -DataDir and -SandboxDir. It writes nothing inside a running
   DSH installation, and it never runs pnpm, git, or the build. It also never modifies
   <AppDir>\runtime: that tree is the deploy output.
 
@@ -56,7 +56,7 @@
   powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 
 .EXAMPLE
-  .\scripts\install.ps1 -AppDir E:\ws\app -DataDir E:\ws\data -Port 18082 -Force
+  .\scripts\install.ps1 -AppDir E:\ws\app -DataDir E:\ws\data -SandboxDir E:\ws\sandbox -Port 18082 -Force
 #>
 [CmdletBinding()]
 param(
@@ -65,6 +65,9 @@ param(
 
   # DSH_HOME root. Holds profiles\ and the workbench data directory.
   [string]$DataDir = 'D:\dsh-workstation\data',
+
+  # Installation sandbox root. Holds agent worktrees, task books, attachments and inbox.
+  [string]$SandboxDir = 'D:\dsh-workstation\sandbox',
 
   # Port baked into the generated launcher; pass 0 to let the OS pick a free one.
   [int]$Port = 18082,
@@ -77,6 +80,39 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+function Resolve-InstallTarget {
+  param([string]$Path)
+  $cursor = [System.IO.Path]::GetFullPath($Path)
+  $tail = New-Object 'System.Collections.Generic.List[string]'
+  while (-not (Test-Path -LiteralPath $cursor)) {
+    $leaf = [System.IO.Path]::GetFileName($cursor)
+    if ([string]::IsNullOrEmpty($leaf)) { throw "Cannot resolve installation path: $Path" }
+    $tail.Insert(0, $leaf)
+    $parent = [System.IO.Path]::GetDirectoryName($cursor)
+    if ([string]::IsNullOrEmpty($parent) -or $parent -eq $cursor) { throw "Cannot resolve installation path: $Path" }
+    $cursor = $parent
+  }
+  $resolved = (Resolve-Path -LiteralPath $cursor).ProviderPath
+  foreach ($part in $tail) { $resolved = [System.IO.Path]::Combine($resolved, $part) }
+  return [System.IO.Path]::GetFullPath($resolved)
+}
+$AppDir = Resolve-InstallTarget $AppDir
+$DataDir = Resolve-InstallTarget $DataDir
+$SandboxDir = Resolve-InstallTarget $SandboxDir
+function Test-PathOverlap {
+  param([string]$Left, [string]$Right)
+  $leftFull = [System.IO.Path]::GetFullPath($Left).TrimEnd('\', '/')
+  $rightFull = [System.IO.Path]::GetFullPath($Right).TrimEnd('\', '/')
+  $comparison = [System.StringComparison]::OrdinalIgnoreCase
+  if ([string]::Equals($leftFull, $rightFull, $comparison)) { return $true }
+  return $leftFull.StartsWith($rightFull + [System.IO.Path]::DirectorySeparatorChar, $comparison) -or
+    $rightFull.StartsWith($leftFull + [System.IO.Path]::DirectorySeparatorChar, $comparison)
+}
+foreach ($pair in @(@($AppDir, $DataDir), @($AppDir, $SandboxDir), @($DataDir, $SandboxDir))) {
+  if (Test-PathOverlap -Left $pair[0] -Right $pair[1]) {
+    throw "AppDir, DataDir and SandboxDir must be separate sibling trees: '$($pair[0])' overlaps '$($pair[1])'."
+  }
+}
 
 # UTF-8 without BOM: JSON.parse and the YAML loader both reject a byte-order mark.
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -188,6 +224,7 @@ $bundleDir = Split-Path -Parent $PSScriptRoot
 $appBundleDir = Join-Path $AppDir 'workstation'
 $profileDir = Join-Path $DataDir 'profiles\workstation'
 $dataWorkDir = Join-Path $DataDir 'workstation'
+$sandboxDir = [System.IO.Path]::GetFullPath($SandboxDir)
 $runtimeDir = Join-Path $AppDir 'runtime'
 # The launcher runs the deployed CLI under node; nothing here reads PATH at launch.
 $runtimeBin = Join-Path $runtimeDir 'node_modules\@deepseek-ai\dsh\lib\bin.js'
@@ -258,8 +295,12 @@ $directories = @(
   $DataDir,
   $profileDir,
   $dataWorkDir,
-  (Join-Path $dataWorkDir 'tasks'),
-  (Join-Path $dataWorkDir 'worktrees')
+  $sandboxDir,
+  (Join-Path $sandboxDir 'inbox'),
+  (Join-Path $sandboxDir 'worktrees'),
+  (Join-Path $sandboxDir '.dsh-workstation'),
+  (Join-Path $sandboxDir '.dsh-workstation\tasks'),
+  (Join-Path $sandboxDir '.dsh-workstation\tasks\attachments')
 )
 foreach ($directory in $directories) {
   New-Item -ItemType Directory -Path $directory -Force | Out-Null
@@ -330,16 +371,15 @@ $pnpmWorkspace = "packages:`n  - .`n`nnodeLinker: hoisted`nautoInstallPeers: fal
 Write-TextFile -Path (Join-Path $profileDir 'pnpm-workspace.yaml') -Content $pnpmWorkspace
 
 # The bundle layer deliberately declares the Host row without config. This layer
-# supplies the one field the plugin refuses to start without.
-#
-# The profile patch is also where deployment-specific configuration lives (extra
-# model providers, for example). The source tree must not carry those values, and
-# a -Force reinstall must not destroy them: an existing patch file is kept and only
-# gets the required `dataDir` field added when it is missing. A first install
-# writes the minimal base layer below.
+# supplies dataDir and the installation sandboxDir. The profile patch is also
+# where deployment-specific configuration lives; existing lines are preserved.
 $profilePatchPath = Join-Path $profileDir 'cordis.patch.yml'
 $dataDirYamlLine = '    dataDir: ' + (Format-YamlScalar $dataWorkDir)
+$appDirYamlLine = '    appDir: ' + (Format-YamlScalar $AppDir)
 $dataDirFieldPattern = '(?m)^\s+dataDir\s*:'
+$appDirFieldPattern = '(?m)^\s+appDir\s*:'
+$sandboxDirYamlLine = '    sandboxDir: ' + (Format-YamlScalar $sandboxDir)
+$sandboxDirFieldPattern = '(?m)^\s+sandboxDir\s*:'
 $workstationRowPattern = '^\s*-\s*id:\s*[''"]?dsh-workstation[''"]?\s*$'
 
 # Return a new array with $NewLines inserted before index $Index.
@@ -357,56 +397,69 @@ function Insert-Lines {
 }
 
 if (-not (Test-Path -LiteralPath $profilePatchPath)) {
-  # First install: only the required Host row. Provider configuration is
-  # deployment data and is added by the operator, never by this template.
+# First install: only the required Host row. Provider configuration is
+# deployment data and is added by the operator, never by this template.
   $basePatch = @"
 # dsh-workstation profile layer, applied after every bundle layer.
 #
 # `config.dataDir` is required by the dsh-workstation Host plugin: the ledger
-# database, task plans, and task worktrees live under it. Keep it outside
-# DSH_HOME's profiles tree so session stores and workbench data stay separable.
+# database and settings live under it. Task worktrees, task books, attachments
+# and the controlled-copy inbox live under config.sandboxDir.
 - id: dsh-workstation
   config:
     dataDir: $(Format-YamlScalar $dataWorkDir)
+    appDir: $(Format-YamlScalar $AppDir)
+    sandboxDir: $(Format-YamlScalar $sandboxDir)
 "@
   Write-TextFile -Path $profilePatchPath -Content ($basePatch + "`n")
   Write-Note ($profilePatchPath + '  (new base layer)')
 } else {
   $existingPatch = [System.IO.File]::ReadAllText($profilePatchPath)
-  if ($existingPatch -match $dataDirFieldPattern) {
-    # Every user layer stays byte-for-byte as it was.
-    Write-Note ($profilePatchPath + '  (kept; existing patch layer preserved)')
-  } else {
-    # The file is kept, but the Host plugin cannot start without dataDir. Extend
-    # the existing dsh-workstation row so no other config field is replaced.
-    $lines = @($existingPatch -split "`r?`n")
-    $rowIndex = -1
-    for ($i = 0; $i -lt $lines.Length; $i += 1) {
-      if ($lines[$i] -match $workstationRowPattern) { $rowIndex = $i; break }
+  $lines = @($existingPatch -split "`r?`n")
+  $rowIndex = -1
+  for ($i = 0; $i -lt $lines.Length; $i += 1) {
+    if ($lines[$i] -match $workstationRowPattern) { $rowIndex = $i; break }
+  }
+  $workstationRowText = ''
+  if ($rowIndex -ge 0) {
+    $rowEndForFields = $lines.Length
+    for ($i = $rowIndex + 1; $i -lt $lines.Length; $i += 1) {
+      if ($lines[$i] -match '^-(\s|$)') { $rowEndForFields = $i; break }
     }
-    if ($rowIndex -lt 0) {
-      # No row to extend: appending a new row never replaces user config.
-      $lines = $lines + @('- id: dsh-workstation', '  config:', $dataDirYamlLine)
+    if ($rowEndForFields -gt $rowIndex + 1) {
+      $workstationRowText = ($lines[($rowIndex + 1)..($rowEndForFields - 1)] -join "`n")
+    }
+  }
+  $missingFields = @()
+  if ($workstationRowText -notmatch $dataDirFieldPattern) { $missingFields += $dataDirYamlLine }
+  if ($workstationRowText -notmatch $appDirFieldPattern) { $missingFields += $appDirYamlLine }
+  if ($workstationRowText -notmatch $sandboxDirFieldPattern) { $missingFields += $sandboxDirYamlLine }
+  if ($missingFields.Count -eq 0) {
+    Write-Note ($profilePatchPath + '  (kept; existing patch layer preserved)')
+  } elseif ($rowIndex -lt 0) {
+    $lines = $lines + @('- id: dsh-workstation', '  config:') + $missingFields
+    $newPatch = ($lines -join "`n")
+    if (-not $newPatch.EndsWith("`n")) { $newPatch += "`n" }
+    Write-TextFile -Path $profilePatchPath -Content $newPatch
+    Write-Note ($profilePatchPath + '  (kept; added missing Host config fields)')
+  } else {
+    $rowEnd = $lines.Length
+    for ($i = $rowIndex + 1; $i -lt $lines.Length; $i += 1) {
+      if ($lines[$i] -match '^-(\s|$)') { $rowEnd = $i; break }
+    }
+    $configIndex = -1
+    for ($i = $rowIndex + 1; $i -lt $rowEnd; $i += 1) {
+      if ($lines[$i] -match '^\s+config:\s*$') { $configIndex = $i; break }
+    }
+    if ($configIndex -ge 0) {
+      $lines = Insert-Lines -Lines $lines -Index ($configIndex + 1) -NewLines $missingFields
     } else {
-      $rowEnd = $lines.Length
-      for ($i = $rowIndex + 1; $i -lt $lines.Length; $i += 1) {
-        if ($lines[$i] -match '^-(\s|$)') { $rowEnd = $i; break }
-      }
-      $configIndex = -1
-      for ($i = $rowIndex + 1; $i -lt $rowEnd; $i += 1) {
-        if ($lines[$i] -match '^\s+config:\s*$') { $configIndex = $i; break }
-      }
-      if ($configIndex -ge 0) {
-        $lines = Insert-Lines -Lines $lines -Index ($configIndex + 1) -NewLines @($dataDirYamlLine)
-      } else {
-        $lines = Insert-Lines -Lines $lines -Index ($rowIndex + 1) `
-          -NewLines @('  config:', $dataDirYamlLine)
-      }
+      $lines = Insert-Lines -Lines $lines -Index ($rowIndex + 1) -NewLines (@('  config:') + $missingFields)
     }
     $newPatch = ($lines -join "`n")
     if (-not $newPatch.EndsWith("`n")) { $newPatch += "`n" }
     Write-TextFile -Path $profilePatchPath -Content $newPatch
-    Write-Note ($profilePatchPath + '  (kept; added the missing dataDir field)')
+    Write-Note ($profilePatchPath + '  (kept; added missing Host config fields)')
   }
 }
 
@@ -597,6 +650,7 @@ Write-Host ("  stop:     " + $stopPath)
 Write-Host ("  start:    " + $startPath + '   (foreground; prints the URL)')
 Write-Host ("  DSH_HOME: " + $DataDir)
 Write-Host ("  dataDir:  " + $dataWorkDir)
+Write-Host ("  sandbox:  " + $sandboxDir)
 if (-not $NoShortcut -and -not [string]::IsNullOrWhiteSpace($shortcutName)) {
   Write-Host ("  desktop:  " + (Join-Path $desktopDir $shortcutName))
   Write-Host ("  startmenu:" + (Join-Path $programsDir $shortcutName))

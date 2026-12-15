@@ -20,8 +20,8 @@ import type { ReactElement } from 'react'
 import { backup, models, saveSettings, settings } from '../api'
 import { ModelPicker } from '../components/ModelPicker'
 import { describeError, useLoaded } from '../lib'
-import type { ModelInfo, ModelSnapshot, WorkstationSettings } from '../types'
-import { STATE_LABELS } from '../types'
+import type { ModelInfo, ModelSnapshot, TaskState, WorkstationSettings } from '../types'
+import { OPEN_STATES, STATE_LABELS } from '../types'
 
 /** One editable role row. */
 const ROLE_ROWS: { readonly key: keyof WorkstationSettings['roles']; readonly label: string }[] = [
@@ -53,6 +53,8 @@ const MAX_AUTO_INIT_GIGABYTES = Math.floor(Number.MAX_SAFE_INTEGER / BYTES_PER_G
 const DEFAULT_AUTO_INIT_REPO = true
 const DEFAULT_AUTO_INIT_MAX_BYTES = 5 * BYTES_PER_GIGABYTE
 const DEFAULT_AUTO_INIT_MAX_FILES = 50000
+const DEFAULT_STALE_REMINDER_STATES: TaskState[] = ['blocked', 'escalated']
+const DEFAULT_STALE_REMINDER_COOLDOWN_MINUTES = 60
 
 /** What the page loaded in one pass. */
 interface SettingsData {
@@ -196,6 +198,24 @@ function readToolNames(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === 'string')
 }
 
+/** Read the stale-reminder state list, keeping only states the Host accepts. */
+function readReminderStates(value: unknown): TaskState[] {
+  if (!Array.isArray(value)) return [...DEFAULT_STALE_REMINDER_STATES]
+  const states: TaskState[] = []
+  for (const item of value) {
+    if (typeof item !== 'string' || !OPEN_STATES.includes(item as TaskState)) continue
+    if (!states.includes(item as TaskState)) states.push(item as TaskState)
+  }
+  return states
+}
+
+/** Toggle one state in the stale-reminder state list. */
+function toggleReminderState(current: readonly TaskState[], state: TaskState): TaskState[] {
+  return current.includes(state)
+    ? current.filter(item => item !== state)
+    : [...current, state]
+}
+
 /**
  * Fill the settings fields a Host build may not answer yet.
  *
@@ -215,6 +235,13 @@ function normalizeSettings(doc: WorkstationSettings): WorkstationSettings {
     autoInitRepo: typeof doc.autoInitRepo === 'boolean' ? doc.autoInitRepo : DEFAULT_AUTO_INIT_REPO,
     autoInitMaxBytes: readAutoInitLimit(doc.autoInitMaxBytes, DEFAULT_AUTO_INIT_MAX_BYTES),
     autoInitMaxFiles: readAutoInitLimit(doc.autoInitMaxFiles, DEFAULT_AUTO_INIT_MAX_FILES),
+    staleReminderStates: readReminderStates(doc.staleReminderStates),
+    staleReminderTaskWhitelist: readToolNames(doc.staleReminderTaskWhitelist),
+    staleReminderCooldownMinutes: typeof doc.staleReminderCooldownMinutes === 'number'
+      && Number.isFinite(doc.staleReminderCooldownMinutes)
+      && doc.staleReminderCooldownMinutes > 0
+      ? Math.floor(doc.staleReminderCooldownMinutes)
+      : DEFAULT_STALE_REMINDER_COOLDOWN_MINUTES,
     extraTools: {
       main: readToolNames(tools['main']),
       worker: readToolNames(tools['worker']),
@@ -246,6 +273,8 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
   const [draft, setDraft] = useState<WorkstationSettings | undefined>(undefined)
   /** Raw text of the three tool-grant inputs; kept apart so a comma can be typed. */
   const [toolText, setToolText] = useState<ToolText | undefined>(undefined)
+  /** Raw text of the task-id whitelist; kept apart so a comma can be typed. */
+  const [staleWhitelistText, setStaleWhitelistText] = useState<string | undefined>(undefined)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | undefined>(undefined)
   const [savedAt, setSavedAt] = useState<string | undefined>(undefined)
@@ -258,6 +287,7 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
     if (loaded.data === undefined) return
     setDraft(loaded.data.doc)
     setToolText(toolTextOf(loaded.data.doc.extraTools))
+    setStaleWhitelistText(joinToolNames(loaded.data.doc.staleReminderTaskWhitelist))
   }, [loaded.data])
 
   const modelList = loaded.data?.modelList ?? []
@@ -297,6 +327,7 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
     if (loaded.data === undefined) return
     setDraft(loaded.data.doc)
     setToolText(toolTextOf(loaded.data.doc.extraTools))
+    setStaleWhitelistText(joinToolNames(loaded.data.doc.staleReminderTaskWhitelist))
   }
 
   /** Persist the draft; a failure keeps the draft and shows the Host message. */
@@ -309,6 +340,7 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
       // canonicalized once more here: trimmed, without empties or repeats.
       const next: WorkstationSettings = {
         ...draft,
+        staleReminderTaskWhitelist: parseToolNames(staleWhitelistText ?? joinToolNames(draft.staleReminderTaskWhitelist)),
         extraTools: {
           main: sanitizeToolNames(draft.extraTools.main),
           worker: sanitizeToolNames(draft.extraTools.worker),
@@ -363,7 +395,9 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
           <p className="head-sub">模型、验收规范、任务书校验、通知与任务库；第三方工具按角色显式授权；状态机本身只读，改动需要改代码。</p>
         </div>
         <div className="head-actions">
-          {savedAt === undefined ? null : <span className="save-status">已保存 {savedAt}</span>}
+          {saving || dirty || savedAt !== undefined
+            ? <span className="save-status" role="status">{saving ? '保存中…' : dirty ? '有未保存的修改' : `已保存 ${savedAt}`}</span>
+            : null}
           <button type="button" className="btn primary" disabled={!dirty || saving} onClick={() => { void save() }}>
             {saving ? '保存中…' : '保存设置'}
           </button>
@@ -388,7 +422,9 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
 
       <div className="settings-scroll">
         {draft === undefined
-          ? <p className="muted-text">正在读取设置…</p>
+          ? (
+            <p className="muted-text loading-text" role="status" aria-busy="true">正在读取设置…</p>
+          )
           : (
             <div className="settings-grid">
               <section className="group">
@@ -465,6 +501,16 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
                     </div>
                   ))}
                 </div>
+              </section>
+
+              <section className="group">
+                <div className="group-head">
+                  <h2 className="group-title">提醒与唤醒</h2>
+                  <p className="group-hint">
+                    账本提醒按固定间隔把未结任务摘要带入主会话；停滞提醒只在指定状态的任务长时间没有活动时唤醒主会话。
+                    状态列表留空即关闭停滞提醒。
+                  </p>
+                </div>
                 <div className="field-grid">
                   <label className="field">
                     <span>账本提醒间隔（分钟）</span>
@@ -481,7 +527,7 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
                     />
                   </label>
                   <label className="field">
-                    <span>任务无进展唤醒阈值（分钟）</span>
+                    <span>任务无进展阈值（分钟）</span>
                     <input
                       className="input input-number"
                       type="number"
@@ -494,7 +540,66 @@ export function SettingsPage(props: SettingsPageProps): ReactElement {
                       }}
                     />
                   </label>
+                  <label className="field">
+                    <span>停滞提醒冷却（分钟）</span>
+                    <input
+                      className="input input-number"
+                      type="number"
+                      min={1}
+                      value={draft.staleReminderCooldownMinutes}
+                      disabled={saving}
+                      onChange={event => {
+                        const value = parseCount(event.target.value, 1)
+                        patchDraft(current => ({ ...current, staleReminderCooldownMinutes: Math.max(1, value) }))
+                      }}
+                    />
+                  </label>
                 </div>
+                <div className="field">
+                  <span>允许触发停滞提醒的状态</span>
+                  <div className="chips reminder-chips" role="group" aria-label="停滞提醒状态">
+                    {OPEN_STATES.map(state => {
+                      const active = draft.staleReminderStates.includes(state)
+                      return (
+                        <button
+                          key={state}
+                          type="button"
+                          className={active ? 'chip chip-active' : 'chip'}
+                          aria-pressed={active}
+                          disabled={saving}
+                          onClick={() => {
+                            patchDraft(current => ({
+                              ...current,
+                              staleReminderStates: toggleReminderState(current.staleReminderStates, state),
+                            }))
+                          }}
+                        >
+                          {STATE_LABELS[state]}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <label className="field">
+                  <span>任务白名单（逗号分隔；留空表示所有符合状态的任务）</span>
+                  <input
+                    className="input mono"
+                    type="text"
+                    spellCheck={false}
+                    autoComplete="off"
+                    placeholder="例如 TASK-0001, TASK-0042"
+                    value={staleWhitelistText ?? joinToolNames(draft.staleReminderTaskWhitelist)}
+                    disabled={saving}
+                    onChange={event => {
+                      const raw = event.target.value
+                      setStaleWhitelistText(raw)
+                      patchDraft(current => ({
+                        ...current,
+                        staleReminderTaskWhitelist: parseToolNames(raw),
+                      }))
+                    }}
+                  />
+                </label>
               </section>
 
               <section className="group">

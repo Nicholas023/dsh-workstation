@@ -37,6 +37,21 @@ function stateIn(state: TaskState, states: readonly TaskState[]): boolean {
 export function workerTools(kit: ToolKit): readonly ToolDefinition[] {
   return [
     kit.define({
+      name: 'commit_worktree',
+      description: '将当前任务 worktree 中的文件改动提交到本任务分支。只能在 running 状态调用；Host 自动暂存 worktree 中的全部改动并禁用 Git 钩子。提交后再调用 report_task(kind=done)。',
+      schema: z.strictObject({
+        message: z.string().min(1).describe('简短的 Git 提交说明'),
+      }),
+      execute: async (args, exec) => {
+        const task = kit.taskOfSession('worker', exec.agent?.id)
+        if (task === undefined) return kit.fail('no_task', '当前会话不是任务 worker')
+        const result = kit.tasks.commitWorktree(task.id, args.message)
+        return result.ok
+          ? { ok: true, task_id: task.id, output: result.stdout || '提交成功' }
+          : kit.fail('commit_failed', result.stderr || 'Git 提交失败')
+      },
+    }),
+    kit.define({
       name: 'report_task',
       description: '向任务台账汇报工作结果。progress 只记录进度；blocked 表示需要用户决策并唤醒主会话；done 表示完成并转入验收；failed 表示失败。完成时必须用 kind=done，否则任务不会进入验收。',
       schema: z.strictObject({
@@ -97,7 +112,7 @@ export function workerTools(kit: ToolKit): readonly ToolDefinition[] {
           return kit.fail('invalid_state', `任务 ${task.id} 当前是 ${task.state}；只有 running/rejected 可以提交验收`)
         }
         kit.tasks.ledger.appendReport(task.id, report)
-        const worktree = task.worktree ?? task.workdir
+        const worktree = kit.tasks.resumeWorktree(task)
         const reviewer = await kit.sessions.ensure('reviewer', worktree, `${task.id} 验收`, task.id)
         const row = kit.tasks.move(task.id, 'submit_review', { reviewerSessionId: reviewer.sessionId })
         await kit.sessions.send(reviewer.sessionId, reviewBriefing(task, args))
@@ -161,8 +176,8 @@ function reviewBriefing(task: TaskRow, report: { readonly summary: string; reado
     ...(verification.length === 0 ? [] : ['', 'worker 声称的验证：', ...verification.map(item => `- ${item}`)]),
     '',
     '验收要求：',
-    '1. 先读任务书全文，再按“验收标准”逐条核对。',
-    '2. 用 read_file/glob/grep 查看实际文件，用 bash 运行验证命令；不要只信 worker 的汇报。',
+    '1. 调用 read_task_plan 读取任务书，再按“验收标准”逐条核对。',
+    '2. 调用 read_task_diff 查看当前任务的已提交变更；reviewer 没有通用文件浏览能力，不能运行命令，只能引用可信运行方提供的构建/测试结果。',
     '3. 调用 review_decide 给出 verdict、reason、evidence（必须非空）与 checks（逐条判定）。',
     '4. 只要有任何一条验收项不通过就 reject，并给出 worker 能直接执行的返工理由。',
   ].join('\n')
