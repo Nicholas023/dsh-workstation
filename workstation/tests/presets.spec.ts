@@ -1,24 +1,25 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { parse } from 'yaml'
 
-type PromptPlugin = { id?: string; config?: { prefix?: unknown } }
-type PresetRow = {
-  name?: string
-  config?: { id?: string; plugins?: readonly PromptPlugin[] }
-}
-type PatchRow = { insert?: readonly PresetRow[] }
-
-const patch = parse(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')) as readonly PatchRow[]
-const presets = patch.flatMap(row => row.insert ?? [])
-  .filter(row => row.name === '@deepseek-ai/dsh-agent-preset')
+const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
 
 function persona(id: string): string {
-  const preset = presets.find(row => row.config?.id === id)
-  if (preset === undefined) throw new Error(`missing preset ${id}`)
-  const prefix = preset.config?.plugins?.find(plugin => plugin.id === 'persona')?.config?.prefix
-  if (typeof prefix !== 'string') throw new Error(`missing persona prefix for ${id}`)
-  return prefix
+  const block = patch.split(/\n(?=    - id: )/)
+    .find(part => part.startsWith(`    - id: ${id}-preset`))
+  if (block === undefined) throw new Error(`missing preset ${id}`)
+  const prefix = /^\s+prefix: \|-\s*$/m.exec(block)
+  if (prefix === null) throw new Error(`missing persona prefix for ${id}`)
+  const lines = block.slice(prefix.index + prefix[0].length).replace(/^\r?\n/, '').split(/\r?\n/)
+  const content = lines.find(line => line.trim().length > 0)
+  if (content === undefined) throw new Error(`empty persona prefix for ${id}`)
+  const indent = /^ */.exec(content)?.[0].length ?? 0
+  const prompt: string[] = []
+  for (const line of lines) {
+    if (line.trim().length === 0) prompt.push('')
+    else if ((line.match(/^ */)?.[0].length ?? 0) >= indent) prompt.push(line.slice(indent))
+    else break
+  }
+  return prompt.join('\n').trimEnd()
 }
 
 describe('workstation agent prompt presets', () => {
