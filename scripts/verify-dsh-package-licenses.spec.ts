@@ -21,14 +21,14 @@ function createWorkspace(): string {
   roots.push(root)
   writeManifest(root, 'package.json', {
     name: '@deepseek-ai/dsh-root',
-    license: 'AGPL-3.0-only',
+    license: 'MIT',
     workspaces: ['apps/*', 'packages/*/*', 'vendor/*'],
   })
   return root
 }
 
 describe('DSH package license gate', () => {
-  it('checks dsh-prefixed workspace packages while ignoring other families and the repository root', () => {
+  it('checks dsh-prefixed workspace packages while ignoring other families', () => {
     const root = createWorkspace()
     writeManifest(root, 'apps/cli/package.json', { name: '@deepseek-ai/dsh', license: 'MIT' })
     writeManifest(root, 'packages/core/agent/package.json', {
@@ -41,21 +41,36 @@ describe('DSH package license gate', () => {
     })
 
     expect(inspectDshPackageLicenses(root)).toEqual({
-      packageCount: 2,
+      packageCount: 3,
       failures: [
         'packages/core/agent/package.json: @deepseek-ai/dsh-agent must declare "license": "MIT"; found "BSD-3-Clause".',
       ],
     })
   })
 
-  it('exempts the repository root so it can declare the fork-wide AGPL license', () => {
+  it('checks the repository root as part of the workspace', () => {
     const root = createWorkspace()
     writeManifest(root, 'packages/core/agent/package.json', {
       name: '@deepseek-ai/dsh-agent',
       license: 'MIT',
     })
 
-    expect(inspectDshPackageLicenses(root)).toEqual({ packageCount: 1, failures: [] })
+    expect(inspectDshPackageLicenses(root)).toEqual({ packageCount: 2, failures: [] })
+  })
+
+  it('rejects a non-MIT repository root declaration', () => {
+    const root = createWorkspace()
+    writeManifest(root, 'package.json', {
+      name: '@deepseek-ai/dsh-root',
+      license: 'Apache-2.0',
+      workspaces: ['apps/*', 'packages/*/*', 'vendor/*'],
+    })
+    expect(inspectDshPackageLicenses(root)).toEqual({
+      packageCount: 1,
+      failures: [
+        'package.json: @deepseek-ai/dsh-root must declare "license": "MIT"; found "Apache-2.0".',
+      ],
+    })
   })
 
   it('rejects a missing license declaration', () => {

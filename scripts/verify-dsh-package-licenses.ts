@@ -1,5 +1,6 @@
 /**
- * Enforce the MIT license declaration for repository-owned DSH npm packages.
+ * Enforce the MIT license declaration for repository-owned DSH npm packages,
+ * including the workspace root manifest.
  * @module scripts/verify-dsh-package-licenses
  */
 
@@ -8,13 +9,6 @@ import { resolve, sep } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const DSH_PACKAGE_NAME = /^@deepseek-ai\/dsh(?:-|$)/
-/**
- * Workspace root manifest. It declares the license of the repository as a
- * whole (`AGPL-3.0-only` for this fork's own work), not the license of a
- * publishable package, so it is exempt from the MIT requirement below.
- */
-const REPOSITORY_MANIFEST = 'package.json'
-
 /** Result of checking every DSH package reachable through the root workspace list. */
 export interface DshPackageLicenseReport {
   /** Number of DSH package manifests checked. */
@@ -65,10 +59,6 @@ export function inspectDshPackageLicenses(root: string): DshPackageLicenseReport
   const failures: string[] = []
 
   for (const file of workspaceManifestPaths(root)) {
-    // The root manifest carries the repository-wide license; only publishable
-    // DSH packages derived from upstream DeepSeek Harness must stay MIT.
-    if (file === REPOSITORY_MANIFEST) continue
-
     const manifest = readManifest(root, file)
     const name = manifest.name
     if (typeof name !== 'string' || !DSH_PACKAGE_NAME.test(name)) continue
