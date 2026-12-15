@@ -34,13 +34,14 @@ Web 表面的 agent-plane 行由 `dsh-web-app` 统一关掉，改由每个预设
 
 | preset id | 显示名 | order | 挂载的官方插件 |
 | --- | --- | --- | --- |
-| `dsh-workstation-main` | dsh-workstation 主会话 | 92 | `persona`（秘书）、`agent-instructions`（65536 B）、`time-context`、compaction 组（`compaction-basic` + `command-compact` + `tool-result-pruner`） |
+| `dsh-workstation-main` | dsh-workstation 主会话 | 92 | `persona`（秘书，内置蜂群式任务协调）、`agent-instructions`（65536 B）、`time-context`、compaction 组（`compaction-basic` + `command-compact` + `tool-result-pruner`） |
 | `dsh-workstation-worker` | dsh-workstation 执行会话 | 93 | `persona`（执行）、`agent-instructions`、`time-context`、受控读写工具、`tool-web`、受控 `commit_worktree`、compaction 组 |
 | `dsh-workstation-reviewer` | dsh-workstation 验收会话 | 94 | `persona`（只读验收）、`agent-instructions`、`time-context`、受控任务书和 diff 工具、compaction 组 |
 
 几个刻意的决定：
 
 - 主会话通过 Host 注册的工具读取允许范围内的文件、导入副本和管理任务。`extraTools` 不会扩大严格模式的权限。
+- **主会话的“蜂群式协调”是工作台专用规则，不是通用 `swarm-it` 的原文照搬。** 它通过真实的 `write_plan` / `dispatch_task` 调度工作台 worker，按独立写域和已合入的依赖决定并行任务；`task_board` 是真实任务观测，没有通用子代理或命令工具，worker 的完成汇报不等于 reviewer 验收，新增测试也不等于测试通过。规则随主会话 persona 进入每一轮系统提示词，不依赖额外 skill 加载。
 - **执行和验收会话不运行命令。** 这避免任意子进程逃过 Host 的路径检查。worker 用 Host 的 `commit_worktree` 提交自己 worktree 的改动；验收依靠文件/diff 证据，命令结果只能引用可信运行方提供的记录。
 - **执行会话的 `tool-web` 开着 `fetch`。** 执行任务时要能查文档、读 issue；只搜索不给抓取，模型只能拿到摘要。搜索超时 60 s，与 shipped 的 `standard` 预设一致。
 - **预设不能从选择器里隐藏**，所以三行的 `name`/`description` 都写明「专用，不供手动选择」。
