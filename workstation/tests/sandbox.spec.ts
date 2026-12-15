@@ -128,7 +128,13 @@ describe('strict sandbox boundary', () => {
     expect(boundary.copyToSandbox(source, 'nested/copy.txt').bytes).toBe(20)
     expect(boundary.copyToSandbox(source, undefined, true).bytes).toBe(20)
     expect(() => boundary.copyToSandbox(source, '../escape.txt')).toThrow(/sandbox\/inbox/)
-    expect(() => boundary.copyToSandbox(source, 'C:escape.txt')).toThrow()
+    if (process.platform === 'win32') {
+      expect(() => boundary.copyToSandbox(source, 'C:escape.txt')).toThrow(/驱动器相对路径/)
+    } else {
+      const copy = boundary.copyToSandbox(source, 'C:escape.txt')
+      expect(copy.path).toBe(join(sandbox, 'inbox', 'C:escape.txt'))
+      expect(readFileSync(copy.path, 'utf8')).toBe('hello strict sandbox')
+    }
     expect(() => boundary.copyToSandbox(join(data, 'workstation', 'settings.json'))).toThrow(/不能复制工作台数据/)
     expect(() => boundary.copyToSandbox(outside)).toThrow(/普通文件/)
     symlinkSync(source, join(outside, 'report-link.txt'))
