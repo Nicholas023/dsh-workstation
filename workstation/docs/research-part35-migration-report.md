@@ -40,7 +40,7 @@
 | CPU 复核日志 | `...\manifests\cpu-check-log.json` |
 | 迁移副本（assets） | `...\kv-cache-layer-sensitivity\assets\`（4924 files，98,912,460 bytes） |
 | 批次报告 | `...\research\reports\p35b_2a49a28a-9da3-400b-8585-c2e417188d62-batch-20261217T155938201Z.md`（sha256 `59b934fd25597c2d74c0a729a624c222eb648da537ee1ac3590c953922d83621`） |
-| 归档 | `...\research\archives\p35b_2a49a28a-9da3-400b-8585-c2e417188d62-20261217-235938\`（73 files，含 `archive-manifest.json`） |
+| 归档 | `...\research\archives\p35b_2a49a28a-9da3-400b-8585-c2e417188d62-20261217-235938\`（archive-manifest 列 73 个复制文件 + manifest 自身，共 74 个文件） |
 | 账本 | `D:\dsh-workstation\data\workstation\workstation.sqlite`（表 `p35_project`、`p35_batch`、`p35_subtask`、`p35_attempt`、`p35_authorization`、`p35_check`、`p35_event`、`p35_report`、`p35_archive`、`p35_model`；另有 `research_config`） |
 
 ### 2.1 迁移数字（`migration-source-manifest.json` / `migration-summary.json`）
@@ -103,7 +103,7 @@
 - 程序完成检查 `PC-01..PC-08` 全 `true`（8/8）：PC-01 指纹与身份；PC-02 completed 64 项摘要；PC-03 natural；PC-04 retrieval；PC-05 analysis 主判据 + 表摘要；PC-06 consistency；PC-07 行/条件/有限值/判重无异常；PC-08 程序完成完整性。
 - `criteria`：claim「S35 beats Rmean and S26 beats S35」、passed `true`、verdict「joint directional support」、6 个 comparisons、样本 32 篇自然文本 / 32 对检索题（检索题共享 8 篇英文非虚构背景）、限制「可见性掩码模拟，非真实存储收益；S35−U 区间跨零；S17−S26 区间跨零；S08−S17 区间跨零；D26−S26 退化，区间 [+0.00171,+0.00841]」。
 - `externalRun`：gpu `NVIDIA GeForce RTX 3050 Ti Laptop GPU`、cuda `13.0`、ranAt `2026-12-17T14:58:55.348749+00:00`、completedEntries 64；源路径 `D:\基于注意力层敏感度的自适应 KV Cache 分级存储与按需检索研究`。
-- 批次报告：`...\reports\p35b_2a49a28a-9da3-400b-8585-c2e417188d62-batch-20261217T155938201Z.md`（sha256 `59b934fd…83621`）；归档：`...\archives\p35b_2a49a28a-9da3-400b-8585-c2e417188d62-20261217-235938\`（73 files + `archive-manifest.json`）。
+- 批次报告：`...\reports\p35b_2a49a28a-9da3-400b-8585-c2e417188d62-batch-20261217T155938201Z.md`（sha256 `59b934fd…83621`）；归档：`...\archives\p35b_2a49a28a-9da3-400b-8585-c2e417188d62-20261217-235938\`（archive-manifest 列 73 个复制文件 + manifest 自身）。
 - 分层：程序完成（`programCompletion=pass`）与科研判据（`scientific=passed`）分字段记录；`researchInterpretation` 固定 `not_evaluated`。**批次完整 ≠ 方法正确 ≠ 系统收益已证实。**
 
 ## 7. CPU 复核与测试
