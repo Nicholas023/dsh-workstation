@@ -19,6 +19,8 @@ import type { BackupResult } from './backup.ts'
 import type { StateEvent } from './ledger.ts'
 import type { ResearchService } from './research-service.ts'
 import { routeResearch } from './research-http.ts'
+import type { ResearchPart35Service } from './research-part35-service.ts'
+import { routeResearchPart35 } from './research-part35-http.ts'
 
 /** Actions the board may request from the Host. */
 export type BoardAction = 'stop' | 'retry' | 'cancel' | 'continue' | 'terminate'
@@ -178,14 +180,14 @@ export interface WorkstationApi {
 export const API_PREFIX = '/workstation/api'
 
 /** Register the API on the host's loopback web server. */
-export function registerHttp(ctx: Context, api: WorkstationApi, research?: ResearchService): () => void {
+export function registerHttp(ctx: Context, api: WorkstationApi, research?: ResearchService, part35?: ResearchPart35Service): () => void {
   return ctx.webServer.register({
     kind: 'prefix',
     auth: 'anonymous',
     path: '/workstation',
     handler: async (req, res) => {
       try {
-        await route(req, res, ctx, api, research)
+        await route(req, res, ctx, api, research, part35)
       } catch (error) {
         json(res, 500, { ok: false, error: { code: 'internal', message: String(error) } })
       }
@@ -194,7 +196,7 @@ export function registerHttp(ctx: Context, api: WorkstationApi, research?: Resea
 }
 
 /** Route one request; every branch answers with JSON except the chat stream. */
-async function route(req: IncomingMessage, res: ServerResponse, ctx: Context, api: WorkstationApi, research?: ResearchService): Promise<void> {
+async function route(req: IncomingMessage, res: ServerResponse, ctx: Context, api: WorkstationApi, research?: ResearchService, part35?: ResearchPart35Service): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://127.0.0.1')
   const path = url.pathname.replace(/\/+$/, '')
   const method = req.method ?? 'GET'
@@ -207,6 +209,9 @@ async function route(req: IncomingMessage, res: ServerResponse, ctx: Context, ap
 
   // The research surface is separate: disabled mode is enforced inside its
   // service, and its handlers validate their own bounded bodies.
+  // The Part 3.5 router must be tried first: the generic research prefix also
+  // matches /workstation/api/research/part35/*.
+  if (part35 !== undefined && await routeResearchPart35(req, res, url, part35)) return
   if (research !== undefined && await routeResearch(req, res, url, research)) return
 
   if (method === 'GET' && path === `${API_PREFIX}/health`) {

@@ -20,11 +20,19 @@ import {
   ResearchApiError,
   archiveResearch,
   authorizeResearch,
+  getPart35Board,
+  getPart35Detail,
   getResearchBoard,
   getResearchConfig,
   getResearchDetail,
   importResearchPlan,
   listResearchProjects,
+  part35Archive,
+  part35Authorize,
+  part35CpuCheck,
+  part35Recover,
+  part35Report,
+  part35Start,
   recoverResearch,
   registerResearchProject,
   reportResearch,
@@ -42,6 +50,23 @@ import type {
   ResearchDetailView,
   ResearchProject,
   ResearchReportView,
+  ResearchComparison,
+  ResearchCriteriaSummary,
+  ResearchExternalRun,
+  ResearchIntegrity,
+  ResearchManualReview,
+  ResearchModelAsset,
+  ResearchOrigin,
+  ResearchPart35ActionName,
+  ResearchPart35Anomaly,
+  ResearchPart35AttemptView,
+  ResearchPart35AuthorizationView,
+  ResearchPart35BatchView,
+  ResearchPart35DetailView,
+  ResearchPart35SubtaskName,
+  ResearchProjectProfile,
+  ResearchScientific,
+  ResearchStageRow,
   ResearchSubtaskName,
   ResearchTaskState,
   ResearchVerificationState,
@@ -148,6 +173,53 @@ const STATE_HINTS: Readonly<Record<ResearchTaskState, string>> = {
 /** Resources the Host enumerates for an authorization record. */
 const SIMULATED_RESOURCES: readonly string[] = ['gpu', 'offline-sim']
 const GPU_RESOURCES: readonly string[] = ['gpu']
+/* ---- Part 3.5 (KV Cache layer sensitivity) labels: mirrors shared/research-part35.ts ---- */
+const RESEARCH_ORIGIN_LABELS: Readonly<Record<ResearchOrigin, string>> = {
+  workstation_executed: '本工作台执行',
+  imported_external_run: '外部已完成运行（导入）',
+}
+const RESEARCH_ORIGIN_TONES: Readonly<Record<ResearchOrigin, Tone>> = {
+  workstation_executed: 'info',
+  imported_external_run: 'warn',
+}
+const RESEARCH_INTEGRITY_LABELS: Readonly<Record<ResearchIntegrity, string>> = {
+  not_run: '未运行',
+  running: '进行中',
+  interrupted: '中断',
+  complete: '完整',
+  needs_review: '需核验',
+}
+const RESEARCH_INTEGRITY_TONES: Readonly<Record<ResearchIntegrity, Tone>> = {
+  not_run: 'muted',
+  running: 'info',
+  interrupted: 'warn',
+  complete: 'success',
+  needs_review: 'warn',
+}
+const RESEARCH_SCIENTIFIC_LABELS: Readonly<Record<ResearchScientific, string>> = {
+  passed: '判据通过',
+  not_passed: '判据未通过',
+  interval_crosses_zero: '区间跨零',
+  not_registered: '未登记判据',
+}
+const RESEARCH_SCIENTIFIC_TONES: Readonly<Record<ResearchScientific, Tone>> = {
+  passed: 'success',
+  not_passed: 'danger',
+  interval_crosses_zero: 'warn',
+  not_registered: 'muted',
+}
+const RESEARCH_MANUAL_REVIEW_LABELS: Readonly<Record<ResearchManualReview, string>> = {
+  not_reviewed: '未人工复核',
+  reviewed: '已人工复核',
+}
+const RESEARCH_PART35_SUBTASKS: readonly ResearchPart35SubtaskName[] = ['natural', 'retrieval']
+const RESEARCH_PART35_SUBTASK_LABELS: Readonly<Record<ResearchPart35SubtaskName, string>> = {
+  natural: '自然文本 32 篇 × 16 条件',
+  retrieval: '配对检索 32 对 × 2 版 × 8 条件',
+}
+const PART35_ACTION_LABELS: Readonly<Record<ResearchPart35ActionName, string>> = { test: 'test（冻结测试）' }
+const PART35_GPU_RESOURCES: readonly string[] = ['gpu']
+const PART35_EXECUTABLE_STATES: readonly ResearchTaskState[] = ['awaiting_authorization', 'interrupted', 'needs_attention']
 
 function errorText(cause: unknown): string {
   if (cause instanceof ResearchApiError) {
@@ -1137,6 +1209,877 @@ function ResearchBatchCard(props: ResearchBatchCardProps): ReactElement {
   )
 }
 
+
+/* ---- Part 3.5 (KV Cache layer sensitivity) project and batch cards ---- */
+
+function Part35StageTable({ rows }: { readonly rows: readonly ResearchStageRow[] }): ReactElement {
+  if (rows.length === 0) return <p className="research-empty-line">未提供阶段表。</p>
+  return (
+    <div className="research-subtable-wrap">
+      <table className="research-subtable research-p35-stage-table">
+        <caption className="research-sr-only">项目阶段表：阶段、状态与备注</caption>
+        <thead>
+          <tr>
+            <th scope="col">阶段</th>
+            <th scope="col">状态</th>
+            <th scope="col">备注</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={row.stage + ':' + index}>
+              <th scope="row" className="research-subtask-name">{row.stage}</th>
+              <td>{row.status}</td>
+              <td>{row.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Part35ProjectCard({ project, models }: {
+  readonly project: ResearchProjectProfile
+  readonly models: readonly ResearchModelAsset[]
+}): ReactElement {
+  return (
+    <section className="research-p35-project" aria-label={'Part 3.5 项目 ' + project.id}>
+      <div className="research-section-head">
+        <h3 className="research-p35-project-title">{project.name}</h3>
+        <span className="research-count">项目 <span className="mono">{project.id}</span></span>
+      </div>
+      <dl className="research-identity-grid">
+        <div className="research-identity-item"><dt>阶段</dt><dd>{project.stage}</dd></div>
+        <div className="research-identity-item"><dt>恢复点</dt><dd>{project.restorePoint ?? '未登记'}</dd></div>
+        <div className="research-identity-item"><dt>隐私</dt><dd>{project.privacy}</dd></div>
+        <div className="research-identity-item"><dt>负责人</dt><dd>{project.owner ?? '未登记'}</dd></div>
+        <div className="research-identity-item"><dt>模型</dt><dd>{project.model ?? '未记录'}</dd></div>
+        <div className="research-identity-item"><dt>revision</dt><dd>{project.revision ?? '未记录'}</dd></div>
+        <div className="research-identity-item"><dt>精度</dt><dd>{project.dtype ?? '未记录'}</dd></div>
+        <div className="research-identity-item"><dt>注意力</dt><dd>{project.attention ?? '未记录'}</dd></div>
+      </dl>
+      <dl className="research-detail-grid">
+        <div className="research-detail-row"><dt>源目录</dt><dd className="research-break"><code>{project.sourceRoot}</code></dd></div>
+        <div className="research-detail-row"><dt>托管目录</dt><dd className="research-break"><code>{project.managedDir}</code></dd></div>
+        <div className="research-detail-row"><dt>计划 SHA-256</dt><dd className="research-break"><code>{project.planSha256 ?? '未记录'}</code></dd></div>
+        <div className="research-detail-row"><dt>数据清单 SHA-256</dt><dd className="research-break"><code>{project.dataManifestSha256 ?? '未记录'}</code></dd></div>
+        {project.planPath !== undefined ? <div className="research-detail-row"><dt>计划路径</dt><dd className="research-break"><code>{project.planPath}</code></dd></div> : null}
+        {project.dataManifestPath !== undefined ? <div className="research-detail-row"><dt>数据清单路径</dt><dd className="research-break"><code>{project.dataManifestPath}</code></dd></div> : null}
+        {project.question !== undefined ? <div className="research-detail-row"><dt>研究问题</dt><dd>{project.question}</dd></div> : null}
+        {project.hypothesis !== undefined ? <div className="research-detail-row"><dt>假设</dt><dd>{project.hypothesis}</dd></div> : null}
+        <div className="research-detail-row"><dt>创建 / 导入</dt><dd>{formatClock(project.createdAt)}{project.importedAt !== undefined ? ' · 导入 ' + formatClock(project.importedAt) : ''}</dd></div>
+        {project.methodVersion !== undefined ? <div className="research-detail-row"><dt>方法版本</dt><dd>{project.methodVersion}</dd></div> : null}
+        {project.device !== undefined ? <div className="research-detail-row"><dt>设备</dt><dd>{project.device}</dd></div> : null}
+        <div className="research-detail-row"><dt>模拟</dt><dd>{project.simulated === true ? '是（离线模拟）' : '否'}</dd></div>
+        <div className="research-detail-row"><dt>解释器</dt><dd className="research-break"><code>{project.interpreterPath}</code></dd></div>
+      </dl>
+      <div className="research-block">
+        <div className="research-section-head">
+          <h4 className="research-section-title">阶段表</h4>
+          <span className="research-count">{project.stageTable?.length ?? 0} 行</span>
+        </div>
+        <Part35StageTable rows={project.stageTable ?? []} />
+      </div>
+      {project.notes !== undefined && project.notes.length > 0
+        ? (
+          <div className="research-block">
+            <div className="research-section-head"><h4 className="research-section-title">备注</h4></div>
+            <ul className="research-p35-notes">
+              {project.notes.map((note, index) => <li key={index + ':' + note}>{note}</li>)}
+            </ul>
+          </div>
+        )
+        : null}
+      {models.length > 0
+        ? (
+          <details className="research-fold">
+            <summary className="research-fold-summary">模型资产登记（{models.length}）</summary>
+            <ul className="research-record-list">
+              {models.map(model => (
+                <li className="research-record-item" key={model.modelId + ':' + model.revision}>
+                  <div className="research-record-head">
+                    <span className="research-record-title">{model.modelId}</span>
+                    <span className="mono">{model.revision}</span>
+                    <span className={'badge tone-' + (model.readOnly ? 'success' : 'warn')}>{model.readOnly ? '只读引用' : '非只读'}</span>
+                  </div>
+                  <p className="research-record-meta research-break">路径 <code>{model.path}</code></p>
+                  <p className="research-record-meta research-break">权重 SHA-256 <code>{model.weightsSha256}</code> · {model.sizeBytes} 字节</p>
+                  {model.licensePath !== undefined ? <p className="research-record-meta research-break">许可 <code>{model.licensePath}</code></p> : null}
+                  {model.note !== undefined ? <p className="research-record-text">{model.note}</p> : null}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )
+        : null}
+    </section>
+  )
+}
+
+function Part35AnomalyList({ anomalies }: { readonly anomalies: readonly ResearchPart35Anomaly[] }): ReactElement {
+  if (anomalies.length === 0) return <p className="research-empty-line">未发现异常。</p>
+  return (
+    <ul className="research-anomaly-list">
+      {anomalies.map((anomaly, index) => (
+        <li
+          key={anomaly.code + ':' + (anomaly.subtask ?? '') + ':' + (anomaly.itemId ?? '') + ':' + (anomaly.path ?? '') + ':' + (anomaly.row ?? '') + ':' + index}
+          className="research-anomaly"
+        >
+          <div className="research-anomaly-head">
+            <code className="research-anomaly-code">{anomaly.code}</code>
+            <span className="research-anomaly-message">{anomaly.message}</span>
+          </div>
+          <div className="research-anomaly-meta">
+            {anomaly.subtask !== undefined ? <span>子任务：{RESEARCH_PART35_SUBTASK_LABELS[anomaly.subtask]}</span> : null}
+            {anomaly.itemId !== undefined ? <span>条目：<code>{anomaly.itemId}</code></span> : null}
+            <span>路径：{anomaly.path !== undefined ? <code>{anomaly.path}</code> : '未记录'}</span>
+            <span>行：{anomaly.row !== undefined ? anomaly.row : '未记录'}</span>
+            <span className={anomaly.preserved ? 'research-preserved' : 'research-unpreserved'}>
+              {anomaly.preserved ? '已保留原文件' : '未标记已保留原文件'}
+            </span>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Part35SubtaskTable({ batch }: { readonly batch: ResearchPart35BatchView }): ReactElement {
+  return (
+    <section className="research-block" aria-label="Part 3.5 子任务核验进度">
+      <div className="research-section-head">
+        <h3 className="research-section-title">Part 3.5 子任务核验进度</h3>
+        <span className="research-count">已验证条目与测量行</span>
+      </div>
+      <div className="research-subtable-wrap">
+        <table className="research-subtable">
+          <caption className="research-sr-only">Part 3.5 两个子任务：核验状态、已验证条目/预计、已验证行/预计行、最后进度、阻塞原因与证据路径</caption>
+          <thead>
+            <tr>
+              <th scope="col">子任务</th>
+              <th scope="col">核验状态</th>
+              <th scope="col">已验证条目 / 预计</th>
+              <th scope="col">已验证行 / 预计行</th>
+              <th scope="col">最后进度</th>
+              <th scope="col">阻塞原因</th>
+              <th scope="col">可追溯证据路径</th>
+            </tr>
+          </thead>
+          <tbody>
+            {RESEARCH_PART35_SUBTASKS.map(name => {
+              const view = batch.subtasks.find(subtask => subtask.name === name)
+              if (view === undefined) {
+                return (
+                  <tr key={name}>
+                    <th scope="row" className="research-subtask-name">{RESEARCH_PART35_SUBTASK_LABELS[name]}</th>
+                    <td colSpan={6} className="research-muted">该子任务的核验记录未提供。</td>
+                  </tr>
+                )
+              }
+              const meta = VERIFICATION_META[view.verification]
+              return (
+                <tr key={name}>
+                  <th scope="row" className="research-subtask-name">
+                    <span>{RESEARCH_PART35_SUBTASK_LABELS[name]}</span>
+                    <span className="research-subtask-action mono">{view.name}</span>
+                  </th>
+                  <td data-label="核验状态">
+                    <span className={'badge tone-' + meta.tone + ' research-verify-badge'}>{meta.label}</span>
+                  </td>
+                  <td data-label="已验证条目 / 预计" className="research-num">
+                    {view.verifiedItems} / {view.expectedItems}
+                    {view.missingItems.length > 0 ? <span className="research-missing">缺 {view.missingItems.length}</span> : null}
+                  </td>
+                  <td data-label="已验证行 / 预计行" className="research-num">{view.verifiedRows} / {view.expectedRows}</td>
+                  <td data-label="最后进度">
+                    {view.lastProgressAt !== undefined
+                      ? <time dateTime={view.lastProgressAt} title={formatClock(view.lastProgressAt)}>{formatClock(view.lastProgressAt)}</time>
+                      : <span className="research-muted">未记录</span>}
+                  </td>
+                  <td data-label="阻塞原因">
+                    {view.blockedReason !== undefined && view.blockedReason.length > 0
+                      ? <span className="research-blocked-text">{view.blockedReason}</span>
+                      : <span className="research-muted">—</span>}
+                  </td>
+                  <td data-label="可追溯证据路径"><PathList paths={view.evidencePaths} /></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {RESEARCH_PART35_SUBTASKS.map(name => {
+        const view = batch.subtasks.find(subtask => subtask.name === name)
+        if (view === undefined) return null
+        return (
+          <details className="research-fold" key={'details:' + name}>
+            <summary className="research-fold-summary">
+              {RESEARCH_PART35_SUBTASK_LABELS[name]} · 缺失项 {view.missingItems.length} · 异常 {view.anomalies.length}
+            </summary>
+            <div className="research-p35-sub-anomalies">
+              {view.missingItems.length > 0
+                ? (
+                  <div className="research-block">
+                    <div className="research-section-head"><h4 className="research-section-title">缺失条目</h4></div>
+                    <p className="research-missing-ids mono">{view.missingItems.join('、')}</p>
+                  </div>
+                )
+                : <p className="research-empty-line">无缺失条目。</p>}
+              <div className="research-block">
+                <div className="research-section-head"><h4 className="research-section-title">子任务异常</h4></div>
+                <Part35AnomalyList anomalies={view.anomalies} />
+              </div>
+            </div>
+          </details>
+        )
+      })}
+    </section>
+  )
+}
+
+function comparisonCrossesZero(comparison: ResearchComparison): boolean {
+  return comparison.lo95 <= 0 && comparison.hi95 >= 0
+}
+
+function Part35Criteria({ criteria }: { readonly criteria: ResearchCriteriaSummary }): ReactElement {
+  const entries = Object.entries(criteria.comparisons)
+  return (
+    <section className="research-block" aria-label="科研判据（科研侧登记）">
+      <div className="research-section-head">
+        <h3 className="research-section-title">科研判据（科研侧登记）</h3>
+        <span className={'badge tone-' + (criteria.passed ? 'success' : 'danger') + ' research-verify-badge'}>
+          passed = {criteria.passed ? 'true' : 'false'}
+        </span>
+      </div>
+      <dl className="research-detail-grid">
+        <div className="research-detail-row"><dt>主张</dt><dd>{criteria.claim}</dd></div>
+        <div className="research-detail-row"><dt>判词</dt><dd>{criteria.verdict}</dd></div>
+      </dl>
+      {entries.length === 0
+        ? <p className="research-empty-line">未登记区间比较。</p>
+        : (
+          <div className="research-subtable-wrap">
+            <table className="research-subtable research-p35-comparison-table">
+              <caption className="research-sr-only">科研判据区间比较：mean、lo95、hi95 与区间是否跨零</caption>
+              <thead>
+                <tr>
+                  <th scope="col">比较</th>
+                  <th scope="col">mean</th>
+                  <th scope="col">lo95</th>
+                  <th scope="col">hi95</th>
+                  <th scope="col">区间</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map(([name, comparison]) => {
+                  const crosses = comparisonCrossesZero(comparison)
+                  return (
+                    <tr key={name}>
+                      <th scope="row" className="research-subtask-name mono">{name}</th>
+                      <td className="research-num">{comparison.mean}</td>
+                      <td className="research-num">{comparison.lo95}</td>
+                      <td className="research-num">{comparison.hi95}</td>
+                      <td>
+                        <span className={'badge tone-' + (crosses ? 'warn' : 'success') + ' research-verify-badge'}>
+                          {crosses ? '区间跨零' : '区间不跨零'}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      {criteria.tableSha256 !== undefined
+        ? (
+          <dl className="research-detail-grid">
+            {Object.entries(criteria.tableSha256).map(([name, sha]) => (
+              <div className="research-detail-row" key={'sha:' + name}>
+                <dt>{name}</dt>
+                <dd className="research-break"><code>{sha}</code></dd>
+              </div>
+            ))}
+          </dl>
+        )
+        : null}
+      {criteria.sampleNote !== undefined ? <p className="research-record-text">样本说明：{criteria.sampleNote}</p> : null}
+      {criteria.limits !== undefined && criteria.limits.length > 0
+        ? (
+          <div className="research-block">
+            <div className="research-section-head"><h4 className="research-section-title">限制</h4></div>
+            <ul className="research-p35-notes">
+              {criteria.limits.map((limit, index) => <li key={index + ':' + limit}>{limit}</li>)}
+            </ul>
+          </div>
+        )
+        : null}
+    </section>
+  )
+}
+
+function Part35ExternalRunView({ externalRun }: { readonly externalRun: ResearchExternalRun }): ReactElement {
+  return (
+    <section className="research-block" aria-label="外部已完成运行来源（导入）">
+      <div className="research-section-head">
+        <h3 className="research-section-title">外部已完成运行来源（导入）</h3>
+        <span className="badge tone-warn">外部已完成运行（导入）</span>
+      </div>
+      <dl className="research-detail-grid">
+        <div className="research-detail-row"><dt>GPU</dt><dd>{externalRun.gpu ?? '未记录'}</dd></div>
+        <div className="research-detail-row"><dt>CUDA</dt><dd>{externalRun.cuda ?? '未记录'}</dd></div>
+        <div className="research-detail-row"><dt>运行时间</dt><dd>{externalRun.ranAt !== undefined ? formatClock(externalRun.ranAt) : '未记录'}</dd></div>
+        <div className="research-detail-row"><dt>完成条目</dt><dd>{externalRun.completedEntries !== undefined ? externalRun.completedEntries : '未记录'}</dd></div>
+        <div className="research-detail-row"><dt>运行路径</dt><dd className="research-break"><code>{externalRun.runPath ?? '未记录'}</code></dd></div>
+        <div className="research-detail-row"><dt>源路径</dt><dd className="research-break"><code>{externalRun.sourceRoot}</code></dd></div>
+        {externalRun.completedPath !== undefined ? <div className="research-detail-row"><dt>完成清单</dt><dd className="research-break"><code>{externalRun.completedPath}</code></dd></div> : null}
+        {externalRun.devicePath !== undefined ? <div className="research-detail-row"><dt>device 路径</dt><dd className="research-break"><code>{externalRun.devicePath}</code></dd></div> : null}
+      </dl>
+      <p className="research-disclaimer">该批次是导入的外部已完成运行：工作台没有执行它，不回放、不重推理，也不把它显示为本工作台执行。</p>
+    </section>
+  )
+}
+
+function Part35Attempts({ attempts }: { readonly attempts: readonly ResearchPart35AttemptView[] }): ReactElement {
+  return (
+    <section className="research-record-col" aria-label="Part 3.5 执行尝试记录">
+      <div className="research-section-head">
+        <h3 className="research-section-title">执行尝试</h3>
+        <span className="research-count">{attempts.length} 条</span>
+      </div>
+      {attempts.length === 0
+        ? <p className="research-empty-line">尚无执行尝试。</p>
+        : (
+          <ul className="research-record-list">
+            {attempts.map(attempt => (
+              <li className="research-record-item" key={attempt.id}>
+                <div className="research-record-head">
+                  <span className="research-record-title">第 {attempt.attemptNo} 次 · {PART35_ACTION_LABELS[attempt.action]}</span>
+                  <span className={'badge tone-' + ATTEMPT_STATUS_TONES[attempt.status] + ' research-verify-badge'}>
+                    {ATTEMPT_STATUS_LABELS[attempt.status]}
+                  </span>
+                </div>
+                <p className="research-record-meta mono">{attempt.id}</p>
+                <p className="research-record-meta">
+                  pid {attempt.pid ?? '未记录'} · 开始 {formatClock(attempt.startedAt)} · 结束 {attempt.endedAt !== undefined ? formatClock(attempt.endedAt) : '未记录'} · 退出码 {attempt.exitCode ?? '未记录'}
+                </p>
+                {attempt.message !== undefined ? <p className="research-record-text">{attempt.message}</p> : null}
+                <PathList paths={attempt.evidencePaths} />
+              </li>
+            ))}
+          </ul>
+        )}
+    </section>
+  )
+}
+
+function Part35Authorizations({ authorizations }: { readonly authorizations: readonly ResearchPart35AuthorizationView[] }): ReactElement {
+  return (
+    <section className="research-record-col" aria-label="Part 3.5 授权记录">
+      <div className="research-section-head">
+        <h3 className="research-section-title">授权记录</h3>
+        <span className="research-count">{authorizations.length} 条</span>
+      </div>
+      {authorizations.length === 0
+        ? <p className="research-empty-line">尚无授权记录。</p>
+        : (
+          <ul className="research-record-list">
+            {authorizations.map(auth => (
+              <li className="research-record-item" key={auth.id}>
+                <div className="research-record-head">
+                  <span className="research-record-title">{PART35_ACTION_LABELS[auth.action]}</span>
+                  <span className={'badge tone-' + (auth.consumedAt === undefined ? 'warn' : 'muted')}>
+                    {auth.consumedAt === undefined ? '未消费' : '已消费'}
+                  </span>
+                </div>
+                <p className="research-record-meta mono">{auth.id}</p>
+                <p className="research-record-meta">资源：{auth.resources.length > 0 ? auth.resources.join(' + ') : '未记录'} · 授权于 {formatClock(auth.grantedAt)}</p>
+                <p className="research-record-meta">
+                  {auth.consumedAt !== undefined
+                    ? '消费于 ' + formatClock(auth.consumedAt) + (auth.consumedByAttemptId !== undefined ? ' · 尝试 ' + auth.consumedByAttemptId : '')
+                    : '尚未被启动消费。'}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+    </section>
+  )
+}
+
+function Part35Checks({ checks }: { readonly checks: readonly ResearchCheck[] }): ReactElement {
+  const okCount = checks.filter(check => check.ok).length
+  return (
+    <section className="research-record-col" aria-label="Part 3.5 程序完成验收检查">
+      <div className="research-section-head">
+        <h3 className="research-section-title">程序完成验收检查</h3>
+        <span className="research-count">{okCount} / {checks.length} 通过</span>
+      </div>
+      {checks.length === 0
+        ? <p className="research-empty-line">尚无程序验收检查。</p>
+        : (
+          <ul className="research-record-list">
+            {checks.map(check => (
+              <li className={check.ok ? 'research-check research-check-ok' : 'research-check research-check-bad'} key={check.id}>
+                <div className="research-record-head">
+                  <span className="research-check-mark" aria-hidden="true">{check.ok ? '✓' : '✗'}</span>
+                  <span className="mono">{check.id}</span>
+                  <span className="research-record-title">{check.label}</span>
+                  <span className="research-count">证据 {check.evidence.length}</span>
+                </div>
+                {check.note !== undefined ? <p className="research-record-text">{check.note}</p> : null}
+                <PathList paths={check.evidence} />
+              </li>
+            ))}
+          </ul>
+        )}
+    </section>
+  )
+}
+
+function Part35CpuChecks({ checks }: { readonly checks: readonly ResearchCheck[] }): ReactElement {
+  const okCount = checks.filter(check => check.ok).length
+  return (
+    <section className="research-block" aria-label="CPU 复核结果">
+      <div className="research-section-head">
+        <h3 className="research-section-title">CPU 复核结果（本地只读，不访问 GPU）</h3>
+        <span className="research-count">{okCount} / {checks.length} 通过</span>
+      </div>
+      <ul className="research-record-list">
+        {checks.map(check => (
+          <li className={check.ok ? 'research-check research-check-ok' : 'research-check research-check-bad'} key={check.id}>
+            <div className="research-record-head">
+              <span className="research-check-mark" aria-hidden="true">{check.ok ? '✓' : '✗'}</span>
+              <span className="mono">{check.id}</span>
+              <span className="research-record-title">{check.label}</span>
+            </div>
+            {check.note !== undefined ? <p className="research-record-text">{check.note}</p> : null}
+            <PathList paths={check.evidence} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Part35Events({ detail, error }: {
+  readonly detail: ResearchPart35DetailView | undefined
+  readonly error: string | undefined
+}): ReactElement {
+  return (
+    <section className="research-events" aria-label="Part 3.5 批次审计事件">
+      <div className="research-section-head">
+        <h3 className="research-section-title">审计事件</h3>
+        <span className="research-count">{detail === undefined ? (error === undefined ? '读取中' : '未读取') : detail.events.length + ' 条'}</span>
+      </div>
+      {error !== undefined ? <p role="alert" className="research-inline-error">读取详情失败：{error}</p> : null}
+      {detail === undefined
+        ? (error === undefined ? <p className="research-empty-line">正在读取该 Part 3.5 批次的详情…</p> : null)
+        : detail.events.length === 0
+          ? <p className="research-empty-line">尚无审计事件。</p>
+          : (
+            <ol className="research-event-list">
+              {detail.events.map((event, index) => (
+                <li key={event.at + ':' + event.kind + ':' + index} className="research-event-item">
+                  <time className="research-event-time mono" dateTime={event.at}>{formatClock(event.at)}</time>
+                  <span className="research-event-kind mono">{event.kind}</span>
+                  <span className="research-event-detail">{event.detail}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+    </section>
+  )
+}
+
+interface Part35BatchCardProps {
+  readonly batch: ResearchPart35BatchView
+  readonly detail: ResearchPart35DetailView | undefined
+  readonly detailError: string | undefined
+  readonly onChanged: () => void
+}
+
+function Part35BatchCard(props: Part35BatchCardProps): ReactElement {
+  const { batch, detail, detailError, onChanged } = props
+  const actionRunner = useActionRunner()
+  const opsRunner = useActionRunner()
+  const [confirmArchive, setConfirmArchive] = useState(false)
+  const [cpuChecks, setCpuChecks] = useState<readonly ResearchCheck[] | undefined>(undefined)
+  const executable = PART35_EXECUTABLE_STATES.includes(batch.state)
+  const pendingAuth = batch.authorizations.find(auth => auth.action === 'test' && auth.consumedAt === undefined)
+  const subtaskAnomalies = batch.subtasks.flatMap(subtask => subtask.anomalies)
+
+  const authorizeTest = async (): Promise<void> => {
+    const ok = await actionRunner.run('authorize:test', async signal => {
+      await part35Authorize({ batchId: batch.id, action: 'test', resources: PART35_GPU_RESOURCES }, signal)
+      return '已提交 Part 3.5 test 动作的 GPU 授权；授权只对当前批次与这个动作有效，还需再点击“启动 test”。'
+    })
+    if (ok) onChanged()
+  }
+
+  const startTest = async (): Promise<void> => {
+    const ok = await actionRunner.run('start:test', async signal => {
+      await part35Start({ batchId: batch.id, action: 'test' }, signal)
+      return '已提交 Part 3.5 test 的启动请求；进度与核验状态会随后刷新。'
+    })
+    if (ok) onChanged()
+  }
+
+  const runCpuCheck = async (): Promise<void> => {
+    const ok = await opsRunner.run('cpu-check', async signal => {
+      const checks = await part35CpuCheck(batch.id, signal)
+      if (!signal.aborted) setCpuChecks(checks)
+      const okCount = checks.filter(check => check.ok).length
+      return 'CPU 复核完成：' + okCount + ' / ' + checks.length + ' 项通过（只读，不访问 GPU）。'
+    })
+    if (ok) onChanged()
+  }
+
+  const makeReport = async (kind: 'batch' | 'anomaly'): Promise<void> => {
+    const ok = await opsRunner.run('report:' + kind, async signal => {
+      const created = await part35Report(batch.id, kind, signal)
+      return '已生成本地 Part 3.5 ' + (kind === 'batch' ? '批次' : '异常') + '报告：' + created.path
+    })
+    if (ok) onChanged()
+  }
+
+  const archiveBatch = async (): Promise<void> => {
+    const ok = await opsRunner.run('archive', async signal => {
+      const result = await part35Archive(batch.id, signal)
+      return '已归档到 ' + result.archiveDir + '（' + result.files + ' 个文件；清单 ' + result.manifestPath + '）。'
+    })
+    setConfirmArchive(false)
+    if (ok) onChanged()
+  }
+
+  return (
+    <article className="research-batch-card research-p35-batch" aria-label={'Part 3.5 批次 ' + batch.id + '：' + batch.title}>
+      <header className="research-batch-head">
+        <div className="research-batch-heading">
+          <div className="research-batch-kicker">
+            <span className="mono">{batch.id}</span>
+            <span aria-hidden="true">·</span>
+            <span>{batch.title}</span>
+            <span className="research-batch-project mono">{batch.projectId}</span>
+            <span className={'badge tone-' + RESEARCH_ORIGIN_TONES[batch.origin] + ' research-p35-origin'} title="导入来源：绝不改写为本工作台执行">
+              {RESEARCH_ORIGIN_LABELS[batch.origin]}
+            </span>
+            <span className={'badge tone-' + STATE_TONES[batch.state] + ' research-state-badge'}>{RESEARCH_STATE_LABELS[batch.state]}</span>
+          </div>
+          <h2 className="research-batch-title">{batch.title}</h2>
+          <p className="research-batch-times">
+            创建 {formatClock(batch.createdAt)} · 更新 {formatClock(batch.updatedAt)}（{relativeTime(batch.updatedAt)}）
+            {batch.lastArtifactAt !== undefined ? ' · 最后产物 ' + formatClock(batch.lastArtifactAt) : ''}
+          </p>
+        </div>
+      </header>
+
+      <section className="research-p35-tiers" aria-label="三态分层：导入来源、执行完整性、科研判据">
+        <div className="research-p35-tier">
+          <span className="research-p35-tier-label">导入来源</span>
+          <span className={'badge tone-' + RESEARCH_ORIGIN_TONES[batch.origin] + ' research-p35-origin'}>{RESEARCH_ORIGIN_LABELS[batch.origin]}</span>
+        </div>
+        <div className="research-p35-tier">
+          <span className="research-p35-tier-label">执行完整性</span>
+          <span className={'badge tone-' + RESEARCH_INTEGRITY_TONES[batch.integrity]}>{RESEARCH_INTEGRITY_LABELS[batch.integrity]}</span>
+        </div>
+        <div className="research-p35-tier">
+          <span className="research-p35-tier-label">科研判据</span>
+          <span className={'badge tone-' + RESEARCH_SCIENTIFIC_TONES[batch.scientific]}>{RESEARCH_SCIENTIFIC_LABELS[batch.scientific]}</span>
+        </div>
+        <div className="research-p35-tier">
+          <span className="research-p35-tier-label">人工复核</span>
+          <span className={'badge tone-' + (batch.manualReview === 'reviewed' ? 'success' : 'muted')}>{RESEARCH_MANUAL_REVIEW_LABELS[batch.manualReview]}</span>
+        </div>
+      </section>
+
+      <dl className="research-identity-grid">
+        <div className="research-identity-item"><dt>模型</dt><dd>{batch.model}</dd></div>
+        <div className="research-identity-item"><dt>revision</dt><dd>{batch.revision}</dd></div>
+        <div className="research-identity-item"><dt>精度</dt><dd>{batch.dtype}</dd></div>
+        <div className="research-identity-item"><dt>注意力</dt><dd>{batch.attention}</dd></div>
+        <div className="research-identity-item"><dt>tag</dt><dd>{batch.tag}</dd></div>
+        <div className="research-identity-item"><dt>split</dt><dd>{batch.split}</dd></div>
+        <div className="research-identity-item"><dt>seed</dt><dd>{batch.seed !== undefined ? batch.seed : '未记录'}</dd></div>
+        <div className="research-identity-item"><dt>adapter</dt><dd>{batch.adapter}</dd></div>
+      </dl>
+
+      <div className="research-metric-grid">
+        <div className="research-metric">
+          <span className="research-metric-label">已验证条目</span>
+          <span className="research-metric-value">{batch.verifiedItems}<span className="research-metric-of"> / {batch.expectedItems}</span></span>
+        </div>
+        <div className="research-metric">
+          <span className="research-metric-label">已验证行</span>
+          <span className="research-metric-value">{batch.verifiedRows}<span className="research-metric-of"> / {batch.expectedRows}</span></span>
+        </div>
+        <div className="research-metric">
+          <span className="research-metric-label">异常</span>
+          <span className="research-metric-value">{batch.anomalies}</span>
+        </div>
+        <div className="research-metric">
+          <span className="research-metric-label">程序完成</span>
+          <span className={'badge tone-' + PROGRAM_COMPLETION_TONES[batch.programCompletion] + ' research-program-badge'}>{PROGRAM_COMPLETION_LABELS[batch.programCompletion]}</span>
+        </div>
+        <div className="research-metric research-metric-wide">
+          <span className="research-metric-label">科研解释</span>
+          <span className="research-interpretation">{batch.researchInterpretation === 'not_evaluated' ? '未评估（not_evaluated）' : batch.researchInterpretation}</span>
+        </div>
+      </div>
+      <p className="research-disclaimer">
+        执行完整性、科研判据与程序完成分开记录：完整执行不等于科研假设成立，科研解释恒为 not_evaluated。
+      </p>
+
+      {batch.blockedReason !== undefined && batch.blockedReason.length > 0
+        ? (
+          <p className="research-block-reason" role="status">
+            <span className="research-block-reason-label">阻塞原因</span>
+            <span>{batch.blockedReason}</span>
+          </p>
+        )
+        : null}
+      {batch.recoveryAdvice !== undefined && batch.recoveryAdvice.length > 0
+        ? (
+          <p className="research-block-reason" role="status">
+            <span className="research-block-reason-label">恢复建议</span>
+            <span>{batch.recoveryAdvice}</span>
+          </p>
+        )
+        : null}
+
+      <details className="research-fold">
+        <summary className="research-fold-summary">Part 3.5 批次身份、运行目录与指纹</summary>
+        <dl className="research-detail-grid">
+          <div className="research-detail-row"><dt>项目</dt><dd className="mono">{batch.projectId}</dd></div>
+          <div className="research-detail-row"><dt>运行目录</dt><dd className="research-break"><code>{batch.runDir}</code></dd></div>
+          <div className="research-detail-row"><dt>计划 SHA-256</dt><dd className="research-break"><code>{batch.planSha256}</code></dd></div>
+          <div className="research-detail-row"><dt>冻结 SHA-256</dt><dd className="research-break"><code>{batch.frozenSha256}</code></dd></div>
+          <div className="research-detail-row"><dt>方案 SHA-256</dt><dd className="research-break"><code>{batch.schemeSha256}</code></dd></div>
+          <div className="research-detail-row"><dt>数据 SHA-256</dt><dd className="research-break"><code>{batch.dataSha256}</code></dd></div>
+          <div className="research-detail-row">
+            <dt>实现指纹</dt>
+            <dd>
+              {Object.keys(batch.implementation).length === 0
+                ? <span className="research-muted">未记录</span>
+                : (
+                  <ul className="research-hash-list">
+                    {Object.entries(batch.implementation).map(([name, value]) => (
+                      <li key={name}><span className="mono">{name}</span> <code className="research-break">{value}</code></li>
+                    ))}
+                  </ul>
+                )}
+            </dd>
+          </div>
+          <div className="research-detail-row"><dt>最后产物</dt><dd>{batch.lastArtifactAt !== undefined ? formatClock(batch.lastArtifactAt) : '未记录'}</dd></div>
+        </dl>
+      </details>
+
+      <section className="research-action-panel" aria-label="Part 3.5 授权与启动">
+        <div className="research-section-head">
+          <h3 className="research-section-title">授权与启动（动作 test）</h3>
+          <span className="research-count">{executable ? '可执行状态' : '当前状态不可执行'}</span>
+        </div>
+        <div className="research-action-rows">
+          <div className="research-action-row">
+            <div className="research-action-name">
+              <span className="research-action-label">{PART35_ACTION_LABELS.test}</span>
+              <span className="research-action-code mono">test</span>
+            </div>
+            <div className="research-action-controls">
+              {executable
+                ? (pendingAuth !== undefined
+                    ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn primary research-btn"
+                          disabled={actionRunner.busy !== null}
+                          onClick={() => { void startTest() }}
+                          aria-label="启动 Part 3.5 test"
+                        >
+                          {actionRunner.busy === 'start:test' ? '提交中…' : '启动 test'}
+                        </button>
+                        <span className="research-action-resource">已授权 · 资源 {pendingAuth.resources.length > 0 ? pendingAuth.resources.join(' + ') : '未记录'}</span>
+                      </>
+                    )
+                    : (
+                      <>
+                        <button
+                          type="button"
+                          className="btn research-btn"
+                          disabled={actionRunner.busy !== null}
+                          onClick={() => { void authorizeTest() }}
+                          aria-label="授权 Part 3.5 test（GPU）"
+                        >
+                          {actionRunner.busy === 'authorize:test' ? '提交中…' : '授权 test（GPU）'}
+                        </button>
+                        <span className="research-action-resource">资源 gpu（仅此动作）</span>
+                      </>
+                    ))
+                : <span className="research-action-unavailable">当前状态不可发起授权或启动</span>}
+            </div>
+          </div>
+        </div>
+        <p className="research-action-note">
+          启动请求只发送 batchId 与 action=test，不携带命令、路径或模型密钥；工作台不调用模型、不外发。
+        </p>
+        {actionRunner.error !== undefined ? <p className="research-inline-error" role="alert">{actionRunner.error}</p> : null}
+        {actionRunner.notice !== undefined ? <p className="research-notice" role="status">{actionRunner.notice}</p> : null}
+      </section>
+
+      <footer className="research-card-foot">
+        <div className="research-foot-group">
+          <span className="research-foot-label">CPU 复核</span>
+          <button
+            type="button"
+            className="btn"
+            disabled={opsRunner.busy !== null}
+            onClick={() => { void runCpuCheck() }}
+          >
+            {opsRunner.busy === 'cpu-check' ? '复核中…' : 'CPU 复核（只读）'}
+          </button>
+          <span className="research-foot-label">本地报告</span>
+          <button
+            type="button"
+            className="btn"
+            disabled={opsRunner.busy !== null}
+            onClick={() => { void makeReport('batch') }}
+          >
+            {opsRunner.busy === 'report:batch' ? '生成中…' : '生成批次报告'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={opsRunner.busy !== null}
+            onClick={() => { void makeReport('anomaly') }}
+          >
+            {opsRunner.busy === 'report:anomaly' ? '生成中…' : '生成异常报告'}
+          </button>
+        </div>
+        <div className="research-foot-group research-foot-archive">
+          <span className="research-foot-label">归档</span>
+          {confirmArchive
+            ? (
+              <>
+                <span className="research-archive-confirm">确认归档此 Part 3.5 批次？原始科研文件与校验值仍保留可核对。</span>
+                <button type="button" className="btn danger" disabled={opsRunner.busy !== null} onClick={() => { void archiveBatch() }}>
+                  {opsRunner.busy === 'archive' ? '归档中…' : '确认归档'}
+                </button>
+                <button type="button" className="btn ghost" disabled={opsRunner.busy !== null} onClick={() => { setConfirmArchive(false) }}>取消</button>
+              </>
+            )
+            : <button type="button" className="btn" disabled={opsRunner.busy !== null} onClick={() => { setConfirmArchive(true) }}>归档…</button>}
+        </div>
+        <p className="research-foot-note">CPU 复核只读且不访问 GPU；报告由工作台在本机生成；模型摘要按科研设置执行，默认关闭。</p>
+        {opsRunner.error !== undefined ? <p className="research-inline-error" role="alert">{opsRunner.error}</p> : null}
+        {opsRunner.notice !== undefined ? <p className="research-notice" role="status">{opsRunner.notice}</p> : null}
+      </footer>
+
+      {cpuChecks !== undefined ? <Part35CpuChecks checks={cpuChecks} /> : null}
+
+      <Part35SubtaskTable batch={batch} />
+
+      {subtaskAnomalies.length > 0 || batch.anomalies > 0
+        ? (
+          <section className="research-block" aria-label="Part 3.5 异常与保留证据">
+            <div className="research-section-head">
+              <h3 className="research-section-title">异常与已保留原文件</h3>
+              <span className="research-count">批次计数 {batch.anomalies} · 明细 {subtaskAnomalies.length}</span>
+            </div>
+            {subtaskAnomalies.length > 0
+              ? <Part35AnomalyList anomalies={subtaskAnomalies} />
+              : <p className="research-empty-line">批次记录了 {batch.anomalies} 条异常，但当前未提供子任务明细。</p>}
+          </section>
+        )
+        : null}
+
+      {batch.criteria !== undefined
+        ? <Part35Criteria criteria={batch.criteria} />
+        : <p className="research-empty-line">未登记科研判据（not_registered）。</p>}
+      {batch.externalRun !== undefined ? <Part35ExternalRunView externalRun={batch.externalRun} /> : null}
+
+      <div className="research-records-grid">
+        <Part35Attempts attempts={batch.attempts} />
+        <Part35Authorizations authorizations={batch.authorizations} />
+        <Part35Checks checks={batch.checks} />
+        <ResearchReports reports={batch.reports} />
+      </div>
+
+      <Part35Events detail={detail} error={detailError} />
+    </article>
+  )
+}
+
+function ResearchPart35Section(): ReactElement {
+  const loadBoard = useCallback((signal: AbortSignal) => getPart35Board(signal), [])
+  const board = usePolled(loadBoard, RESEARCH_POLL_MS)
+  const batchId = board.data?.batch?.id ?? null
+  const loadDetail = useCallback((signal: AbortSignal): Promise<ResearchPart35DetailView | undefined> => (
+    batchId === null ? Promise.resolve(undefined) : getPart35Detail(batchId, signal)
+  ), [batchId])
+  const detail = usePolled(loadDetail, RESEARCH_POLL_MS, batchId !== null)
+  const recoverRunner = useActionRunner()
+  const data = board.data
+  const detailView = batchId !== null && detail.data?.batch.id === batchId ? detail.data : undefined
+
+  const refreshAll = (): void => {
+    board.refresh()
+    detail.refresh()
+  }
+
+  const recover = async (): Promise<void> => {
+    const ok = await recoverRunner.run('recover', async signal => {
+      await part35Recover(signal)
+      return '已重新核对 Part 3.5 的已登记进程与磁盘产物；看板与详情已刷新。'
+    })
+    if (ok) refreshAll()
+  }
+
+  return (
+    <section className="research-p35" aria-label="Part 3.5 项目卡与批次卡">
+      {data !== undefined && !data.enabled
+        ? <p className="research-p35-disabled" role="status">Part 3.5 项目卡未启用（看板 enabled=false）。</p>
+        : (
+          <>
+            <div className="research-section-head">
+              <h2 className="research-section-title">Part 3.5 · KV Cache 逐层敏感度项目（导入）</h2>
+              <div className="research-toolbar-actions">
+                <button type="button" className="btn research-btn-sm" onClick={refreshAll}>刷新</button>
+                <button
+                  type="button"
+                  className="btn research-btn-sm"
+                  disabled={recoverRunner.busy !== null}
+                  onClick={() => { void recover() }}
+                >
+                  {recoverRunner.busy === 'recover' ? '核对中…' : '重新核对'}
+                </button>
+              </div>
+            </div>
+            {recoverRunner.error !== undefined ? <p className="research-inline-error" role="alert">{recoverRunner.error}</p> : null}
+            {recoverRunner.notice !== undefined ? <p className="research-notice" role="status">{recoverRunner.notice}</p> : null}
+            {board.error !== undefined ? <p className="research-inline-error" role="alert">读取 Part 3.5 看板失败：{board.error}</p> : null}
+            {board.loading && data === undefined && board.error === undefined
+              ? <p className="loading-text" role="status" aria-busy="true">正在读取 Part 3.5 看板…</p>
+              : null}
+            {data !== undefined && data.enabled
+              ? (
+                <>
+                  {data.project !== undefined
+                    ? <Part35ProjectCard project={data.project} models={data.models} />
+                    : <p className="research-empty-line">尚未登记 Part 3.5 项目。</p>}
+                  {data.batch !== undefined
+                    ? <Part35BatchCard batch={data.batch} detail={detailView} detailError={detail.error} onChanged={refreshAll} />
+                    : <p className="research-empty-line">尚未导入 Part 3.5 批次。</p>}
+                </>
+              )
+              : null}
+          </>
+        )}
+    </section>
+  )
+}
+
 interface ResearchWorkspaceProps {
   readonly config: ResearchConfig
   readonly savingConfig: boolean
@@ -1228,6 +2171,8 @@ function ResearchWorkspace(props: ResearchWorkspaceProps): ReactElement {
           {recoverRunner.notice !== undefined
             ? <p className="research-notice" role="status">{recoverRunner.notice}</p>
             : null}
+
+          <ResearchPart35Section />
 
           <ResearchImportPanel
             projects={projects}

@@ -32,6 +32,7 @@ import { BackupService, type BackupResult } from './backup.ts'
 import type { StateEvent, TaskRow } from './ledger.ts'
 import { TaskService } from './tasks.ts'
 import { ResearchService } from './research-service.ts'
+import { ResearchPart35Service } from './research-part35-service.ts'
 import { summarizeResearchWithModel } from './research-summary.ts'
 import { SettingsStore } from './settings.ts'
 import { applyModel, SessionManager } from './sessions.ts'
@@ -102,6 +103,8 @@ export class WorkstationRuntime implements WorkstationApi {
   private readonly tasks: TaskService
   /** Independent research mode (own tables, own process admission, own restore). */
   private readonly research: ResearchService
+  /** Part 3.5 imported project service (own p35_* tables, same dataDir). */
+  private readonly part35: ResearchPart35Service
   private readonly sessions: SessionManager
   /** Names the live main-session generation so a reset survives a restart. */
   private readonly mainIdFile: string
@@ -190,6 +193,7 @@ export class WorkstationRuntime implements WorkstationApi {
       summaryProvider: facts => summarizeResearchWithModel(ctx.llm, this.settingsStore.get().roles.main.model, facts),
       summaryTimeoutMs: 10_000,
     })
+    this.part35 = new ResearchPart35Service({ dataDir: config.dataDir })
     this.sessions = new SessionManager({
       ctx,
       // SessionManager keeps the main cwd as its declared default; every
@@ -235,9 +239,10 @@ export class WorkstationRuntime implements WorkstationApi {
     // Research recovery runs independently of development-session restore.
     // It only observes processes without a valid execution authorization.
     await this.research.start()
+    await this.part35.start()
 
     // HTTP API for the board, task details, actions, settings, chat, and models.
-    this.disposers.push(registerHttp(ctx, this, this.research))
+    this.disposers.push(registerHttp(ctx, this, this.research, this.part35))
 
     // The workbench UI itself. A checkout without a UI build keeps running:
     // registerUi warns and registers nothing.
@@ -330,8 +335,12 @@ export class WorkstationRuntime implements WorkstationApi {
       try {
         this.research.close()
       } finally {
-        this.started = false
-        this.releaseDataDirLock()
+        try {
+          this.part35.close()
+        } finally {
+          this.started = false
+          this.releaseDataDirLock()
+        }
       }
     }
   }

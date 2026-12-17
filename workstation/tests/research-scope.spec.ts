@@ -118,12 +118,13 @@ const hostResearchFiles = readdirSync(resolve(WORKSTATION, 'src/host')).filter(n
 const researchSources: ReadonlyArray<{ readonly name: string; readonly text: string }> = [
   ...hostResearchFiles.map(name => ({ name: 'src/host/' + name, text: readSource('src/host/' + name) })),
   { name: 'src/shared/research.ts', text: readSource('src/shared/research.ts') },
+  { name: 'src/shared/research-part35.ts', text: readSource('src/shared/research-part35.ts') },
 ]
 const researchServiceSource = readSource('src/host/research-service.ts')
 
 const ALLOWED_RESEARCH_IMPORTS = new Set([
   'node:child_process', 'node:crypto', 'node:fs', 'node:http', 'node:path', 'node:sqlite',
-  '../shared/research.ts', '../shared/types.ts', '@deepseek-ai/dsh-llm', './research-service.ts', './research-kv.ts', './research-ledger.ts', './research-adapter.ts',
+  '../shared/research.ts', '../shared/research-part35.ts', './research.ts', '../shared/types.ts', '@deepseek-ai/dsh-llm', './research-service.ts', './research-kv.ts', './research-ledger.ts', './research-adapter.ts', './research-part35-adapter.ts', './research-part35-ledger.ts', './research-part35-service.ts', './research-part35-http.ts',
 ])
 
 function importSpecifiers(text: string): string[] {
@@ -139,7 +140,7 @@ function importSpecifiers(text: string): string[] {
 
 describe('AC-09 research modules stay off the agent tool plane', () => {
   it('scans every host research module plus the shared research contract', () => {
-    expect(hostResearchFiles).toEqual(['research-adapter.ts', 'research-http.ts', 'research-kv.ts', 'research-ledger.ts', 'research-service.ts', 'research-summary.ts'])
+    expect(hostResearchFiles).toEqual(['research-adapter.ts', 'research-http.ts', 'research-kv.ts', 'research-ledger.ts', 'research-migration.ts', 'research-part35-adapter.ts', 'research-part35-http.ts', 'research-part35-ledger.ts', 'research-part35-service.ts', 'research-service.ts', 'research-summary.ts'])
     expect(researchSources.map(source => source.name)).toContain('src/shared/research.ts')
   })
 
@@ -178,7 +179,7 @@ describe('AC-09 research modules stay off the agent tool plane', () => {
       .sort()
     expect(importedNames).toEqual(['ChildProcess', 'execFileSync', 'spawn'])
     for (const source of researchSources) {
-      if (source.name !== 'src/host/research-service.ts') expect(source.text).not.toContain('node:child_process')
+      if (source.name !== 'src/host/research-service.ts' && source.name !== 'src/host/research-part35-service.ts') expect(source.text).not.toContain('node:child_process')
     }
 
     expect(researchServiceSource.match(/\bspawn\s*\(/g)).toHaveLength(1)
@@ -252,7 +253,10 @@ describe('AC-09 research is wired only through the Host HTTP surface', () => {
     const runtimeFlat = runtime.replace(/\s+/g, ' ')
     expect(runtimeFlat).toContain('this.research = new ResearchService({ dataDir: config.dataDir,')
     expect(runtimeFlat).toContain('summaryProvider: facts => summarizeResearchWithModel(ctx.llm, this.settingsStore.get().roles.main.model, facts)')
-    expect(runtime).toContain('registerHttp(ctx, this, this.research)')
+    expect(runtime).toContain('registerHttp(ctx, this, this.research, this.part35)')
+    expect(runtime).toContain('new ResearchPart35Service({ dataDir: config.dataDir })')
+    expect(http).toContain("import { routeResearchPart35 } from './research-part35-http.ts'")
+    expect(http).toMatch(/routeResearchPart35\(req, res, url, part35\)\) return/)
     expect(runtime.match(/\bregisterTools\(/g)).toHaveLength(1)
     expect(runtime.replace(/\s+/g, ' ')).toContain('registerTools(ctx, { tasks: this.tasks, sessions: this.sessions, dataDir: this.config.dataDir, settings: this.settingsStore, boundary: this.boundary })')
 

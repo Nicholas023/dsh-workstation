@@ -19,7 +19,15 @@ import type {
   ResearchConfig,
   ResearchDetailView,
   ResearchReportView,
+  ResearchCheck,
 } from '../../src/shared/research'
+import type {
+  ResearchPart35ActionName,
+  ResearchPart35AttemptView,
+  ResearchPart35AuthorizationView,
+  ResearchPart35BoardView,
+  ResearchPart35DetailView,
+} from '../../src/shared/research-part35'
 
 const RESEARCH_API = '/workstation/api/research'
 
@@ -233,6 +241,67 @@ export function tickResearch(signal?: AbortSignal): Promise<ResearchTickResult> 
   return post('/tick', {}, signal)
 }
 
+/** Body of POST /research/part35/authorize: batch, frozen action and enumerated resources. */
+export interface Part35AuthorizeInput {
+  readonly batchId: string
+  readonly action: ResearchPart35ActionName
+  readonly resources: readonly string[]
+}
+
+/** Body of POST /research/part35/start: only the batch and frozen action, never a command. */
+export interface Part35StartInput {
+  readonly batchId: string
+  readonly action: ResearchPart35ActionName
+}
+
+/** Result of POST /research/part35/archive. */
+export interface Part35ArchiveResult {
+  readonly archiveDir: string
+  readonly manifestPath: string
+  readonly files: number
+}
+
+/** Read the Part 3.5 project/batch board (one imported project and its single batch). */
+export function getPart35Board(signal?: AbortSignal): Promise<ResearchPart35BoardView> {
+  return rawRequest('/part35/board', requestInit('GET', undefined, signal))
+}
+
+/** Read one Part 3.5 batch with its append-only audit events. */
+export function getPart35Detail(batchId: string, signal?: AbortSignal): Promise<ResearchPart35DetailView> {
+  return rawRequest(`/part35/batch/${encodeURIComponent(batchId)}`, requestInit('GET', undefined, signal))
+}
+
+/** Grant the single frozen `test` action for one Part 3.5 batch. */
+export function part35Authorize(input: Part35AuthorizeInput, signal?: AbortSignal): Promise<ResearchPart35AuthorizationView> {
+  return post('/part35/authorize', input, signal)
+}
+
+/** Start the already-authorized `test` action; only batchId and action are sent. */
+export function part35Start(input: Part35StartInput, signal?: AbortSignal): Promise<ResearchPart35AttemptView> {
+  return post('/part35/start', input, signal)
+}
+
+/** Re-check restored Part 3.5 processes and artifacts without starting anything. */
+export function part35Recover(signal?: AbortSignal): Promise<ResearchPart35BoardView> {
+  return post('/part35/recover', {}, signal)
+}
+
+/** Run the CPU-only verification for one Part 3.5 batch; it never touches the GPU. */
+export function part35CpuCheck(batchId: string, signal?: AbortSignal): Promise<ResearchCheck[]> {
+  return post('/part35/cpu-check', { batchId }, signal)
+}
+
+/** Ask the Host to write a local Part 3.5 batch or anomaly report. */
+export function part35Report(batchId: string, kind?: 'batch' | 'anomaly', signal?: AbortSignal): Promise<ResearchReportView> {
+  const body = kind === undefined ? { batchId } : { batchId, kind }
+  return post('/part35/report', body, signal)
+}
+
+/** Archive a Part 3.5 batch while preserving its source-owned results. */
+export function part35Archive(batchId: string, signal?: AbortSignal): Promise<Part35ArchiveResult> {
+  return post('/part35/archive', { batchId }, signal)
+}
+
 /** Re-export the frozen shared DTOs for page modules that sit beside the API client. */
 export type {
   ResearchActionName,
@@ -250,3 +319,25 @@ export type {
   ResearchTaskState,
   ResearchVerificationState,
 } from '../../src/shared/research'
+
+export type {
+  ResearchComparison,
+  ResearchCriteriaSummary,
+  ResearchExternalRun,
+  ResearchIntegrity,
+  ResearchManualReview,
+  ResearchModelAsset,
+  ResearchOrigin,
+  ResearchPart35ActionName,
+  ResearchPart35Anomaly,
+  ResearchPart35AttemptView,
+  ResearchPart35AuthorizationView,
+  ResearchPart35BatchView,
+  ResearchPart35BoardView,
+  ResearchPart35DetailView,
+  ResearchPart35SubtaskName,
+  ResearchPart35SubtaskView,
+  ResearchProjectProfile,
+  ResearchScientific,
+  ResearchStageRow,
+} from '../../src/shared/research-part35'
