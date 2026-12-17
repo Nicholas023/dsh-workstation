@@ -9,7 +9,7 @@ dsh-workstation is released under the [MIT License](LICENSE), covering the work 
 
 ## Upstream attribution
 
-This repository is a fork of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) at version `0.2.2-rc.5`, used as the source base for `packages/`, `vendor/`, `apps/cli`, and `apps/web`.
+This repository is a fork of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) at version `0.3.0-rc.3`, used as the source base for `packages/`, `vendor/`, `apps/cli`, and `apps/web`.
 
 - DeepSeek Harness: Copyright (c) 2026 DeepSeek, MIT. The full upstream text is preserved verbatim in [`LICENSES/MIT-DeepSeek-Harness.txt`](LICENSES/MIT-DeepSeek-Harness.txt). That MIT grant is perpetual and cannot be revoked; this repository's MIT licensing does not narrow it.
 - Vendored Cordis sources keep their own upstream `LICENSE` files under [`vendor/`](vendor/README.md).

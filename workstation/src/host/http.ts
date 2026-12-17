@@ -179,6 +179,7 @@ export const API_PREFIX = '/workstation/api'
 export function registerHttp(ctx: Context, api: WorkstationApi): () => void {
   return ctx.webServer.register({
     kind: 'prefix',
+    auth: 'anonymous',
     path: '/workstation',
     handler: async (req, res) => {
       try {

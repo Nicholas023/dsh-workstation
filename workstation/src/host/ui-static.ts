@@ -98,6 +98,7 @@ export async function registerUi(ctx: Context, distDir: string | URL = DEFAULT_D
     // here, and only the redirect below can authenticate the visit.
     ctx.webServer.register({
       kind: 'exact',
+      auth: 'anonymous',
       path: MANAGE_PATH,
       resource: request => openManagementUi(request),
     }),
@@ -110,6 +111,7 @@ export async function registerUi(ctx: Context, distDir: string | URL = DEFAULT_D
   }
   disposers.push(ctx.webServer.register({
     kind: 'prefix',
+    auth: 'anonymous',
     path: UI_PATH,
     resource: request => serveUi(root, request),
   }))

@@ -5,7 +5,7 @@
 ## 项目位置
 
 - 本工作区是 **dsh-workstation / dsh超级Agent工作台** 的源码根目录。
-- 它以 DeepSeek Harness `0.2.2-rc.5` 源码为基座，深度裁剪并加入任务驱动的工作系统。
+- 它以 DeepSeek Harness `0.3.0-rc.3` 源码为基座，深度裁剪并加入任务驱动的工作系统。
 - 参考项目 dsh-superagent 的源码在 `reference/dsh-superagent/`，只作参考，不参与构建。
 - 设计文档在 `docs/design/workstation-design.md`；工作系统 bundle 在 `workstation/`。
 - **修改 `packages/` 之前，必须先读 `docs/architecture.md` 与 `docs/AGENTS.md`。** 上游那份独立的开发规则文件已随裁剪删除，其仍然有效的规则保留在这两个文件里。

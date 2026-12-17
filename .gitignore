@@ -50,3 +50,9 @@ apps/cli/docs/
 worktrees/
 .agents/worktrees/
 .typert-*/
+
+# Local agent scratch state, migration reports and logs.
+.local/
+
+# Accidental cache-copy directory from a malformed local command.
+%SystemDrive%/

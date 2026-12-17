@@ -159,7 +159,11 @@ export function registerTools(ctx: Context, deps: ToolDeps): () => void {
   const definitions = [...mainTools(kit), ...workerTools(kit), ...reviewerTools(kit)]
   const disposers = definitions.map(definition => ctx.tools.register(definition))
   if (deps.boundary !== undefined) {
-    disposers.push(ctx.tools.guard(execution => guardToolExecution(deps.boundary as SandboxBoundary, execution)))
+    disposers.push(ctx.tools.guard(execution => {
+      const agent = execution.agent
+      const workingDirectory = agent === undefined ? undefined : (ctx as any).get?.('workingDirectory')?.get?.(agent.session) as string | undefined
+      return guardToolExecution(deps.boundary as SandboxBoundary, execution, workingDirectory)
+    }))
   }
   return () => {
     for (const dispose of disposers.splice(0).reverse()) dispose()

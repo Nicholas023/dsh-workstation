@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WorkstationRuntime } from '../src/host/runtime.ts'
 import { SandboxBoundary, guardToolExecution, type GuardableExecution } from '../src/host/sandbox.ts'
+import { mainTools } from '../src/host/tools/main.ts'
 
 const roots: string[] = []
 
@@ -161,6 +162,47 @@ describe('strict sandbox boundary', () => {
     expect(() => boundary.copyToSandbox(metadata)).toThrow(/Git 元数据/)
   })
 
+  it('lets only main read host files and keeps protected access denied', () => {
+    const { home, sandbox, workspace, outside, boundary } = fixture()
+    const main = agent('dsh-workstation-main', workspace)
+    const worker = agent('dsh-workstation-worker-task-0001', sandbox)
+    const hostFile = join(outside, 'secret.txt')
+    writeFileSync(hostFile, 'secret')
+    expect(guardToolExecution(boundary, exec('read_file', { path: hostFile }, main))).toBeUndefined()
+    expect(guardToolExecution(boundary, exec('read_file', { path: hostFile }, worker))).toBeDefined()
+    expect(boundary.resolveMainRead(hostFile, { cwd: sandbox })).toEqual({ path: hostFile })
+    const settingsFile = join(home, 'data', 'workstation', 'settings.json')
+    writeFileSync(settingsFile, '{}')
+    expect(() => boundary.resolveMainRead(settingsFile)).toThrow(/cannot access/)
+    const tasksDir = join(home, 'data', 'workstation', 'tasks')
+    mkdirSync(tasksDir, { recursive: true })
+    const legacy = join(tasksDir, 'TASK-0099-old.md')
+    writeFileSync(legacy, '# legacy')
+    expect(boundary.resolveMainRead(legacy)).toEqual({ path: legacy })
+    expect(() => boundary.resolvePath(legacy)).toThrow()
+  })
+
+  it('uses the workingDirectory service for main relative reads without relaxing protected paths', async () => {
+    const { home, outside, boundary } = fixture()
+    const main = agent('dsh-workstation-main', join(home, 'workspace'))
+    writeFileSync(join(outside, 'probe.txt'), 'probe')
+    expect(guardToolExecution(boundary, exec('read_file', { path: 'probe.txt' }, main), outside)).toBeUndefined()
+    expect(guardToolExecution(boundary, exec('read_file', { path: '../data/workstation/settings.json' }, main), outside)).toMatch(/cannot access/)
+    const kit = {
+      ctx: { get: () => ({ get: () => outside }) },
+      boundary,
+      define: (spec: unknown) => spec,
+      fail: (code: string, message: string) => ({ ok: false, error: { code, message } }),
+      messageOf: (error: unknown) => error instanceof Error ? error.message : String(error),
+    } as unknown as Parameters<typeof mainTools>[0]
+    const readFileTool = mainTools(kit).find(tool => tool.name === 'read_file') as any
+    await expect(readFileTool.execute({ path: 'probe.txt' }, { agent: main })).resolves.toMatchObject({
+      ok: true,
+      path: join(outside, 'probe.txt'),
+      content: 'probe',
+    })
+  })
+
   it('guards every managed tool and blocks process/subagent escape tools', () => {
     const { sandbox, workspace, outside, boundary } = fixture()
     writeFileSync(join(outside, 'secret.txt'), 'secret')
@@ -176,7 +218,8 @@ describe('strict sandbox boundary', () => {
     expect(guardToolExecution(boundary, exec('write', { file_path: join(sandbox, 'new.txt') }, worker))).toMatch(/自己的任务 worktree/)
     expect(guardToolExecution(boundary, exec('write', { file_path: join(workerRoot, 'new.ts') }, worker))).toBeUndefined()
     expect(guardToolExecution(boundary, exec('write', { file_path: join(workspace, 'src.ts') }, worker))).toMatch(/自己的任务 worktree/)
-    expect(guardToolExecution(boundary, exec('read_file', { path: join(outside, 'secret.txt') }, main))).toMatch(/不在允许目录/)
+    expect(guardToolExecution(boundary, exec('read_file', { path: join(outside, 'secret.txt') }, main))).toBeUndefined()
+    expect(guardToolExecution(boundary, exec('read_file', { path: join(outside, 'secret.txt') }, worker))).toMatch(/不在允许目录/)
     expect(guardToolExecution(boundary, exec('read', { file_path: join(outside, 'secret.txt') }, child))).toBeUndefined()
     expect(guardToolExecution(boundary, exec('write_plan', {}, child))).toMatch(/不是工作台受管角色/)
     expect(guardToolExecution(boundary, exec('write_plan', {}, child))).toMatch(/不是工作台受管角色/)

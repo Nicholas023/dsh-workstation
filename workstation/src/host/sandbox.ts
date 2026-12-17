@@ -267,6 +267,36 @@ export class SandboxBoundary {
     return { path: canonical, root }
   }
 
+  /** Resolve a main-session read-only host path without widening writer permissions. */
+  resolveMainRead(input: string, options: { readonly cwd?: string } = {}): { readonly path: string } {
+    if (typeof input !== 'string') denied('path must be a string')
+    checkRawInput(input, 'path')
+    let absolute: string
+    if (isAbsolute(input)) absolute = resolve(input)
+    else {
+      if (options.cwd === undefined || options.cwd.length === 0) denied('relative path requires cwd')
+      checkRawInput(options.cwd, 'cwd')
+      absolute = resolve(options.cwd, input)
+    }
+    let canonical: string
+    try { canonical = canonicalTarget(absolute) } catch (error) {
+      if (error instanceof SandboxDeniedError) throw error
+      return denied(`cannot normalize path ${input}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    const legacy = [join(this.dataDir, 'tasks'), join(this.dataDir, 'worktrees')].some(root => isWithinPath(root, canonical))
+    const guarded = this.protectedDirs.some(root => isWithinPath(root, canonical) || isWithinPath(root, absolute))
+    if (guarded && !legacy) denied('main host read cannot access credentials, runtime data or app files')
+    if (canonical.split(/[\\/]/).some(segment => segment.toLowerCase() === '.git')) denied('Git metadata is not readable')
+    try {
+      const stats = statSync(canonical)
+      if (stats.isFile() && stats.nlink > 1) denied('hard-linked file is not readable')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    return { path: canonical }
+  }
+
+
   /** Resolve an existing directory required as a session/process working directory. */
   assertDirectory(input: string): string {
     const result = this.resolvePath(input, { access: 'read' })
@@ -413,7 +443,7 @@ export function workstationToolsFor(role: 'main' | 'worker' | 'reviewer'): reado
   return ROLE_TOOL_NAMES[role]
 }
 
-function managedRole(agent: GuardableAgent): 'main' | 'worker' | 'reviewer' | 'child' {
+export function managedRole(agent: GuardableAgent): 'main' | 'worker' | 'reviewer' | 'child' {
   if (agent.id === 'dsh-workstation-main' || agent.id.startsWith('dsh-workstation-main-')) return 'main'
   if (agent.id.startsWith('dsh-workstation-worker-')) return 'worker'
   if (agent.id.startsWith('dsh-workstation-reviewer-')) return 'reviewer'
@@ -436,7 +466,7 @@ function pathField(args: Record<string, unknown>, primary: string, fallback = 'p
  * @param execution - invocation handed to the guard.
  * @returns a model-facing denial reason, or undefined when the call may run.
  */
-export function guardToolExecution(boundary: SandboxBoundary, execution: GuardableExecution): string | undefined {
+export function guardToolExecution(boundary: SandboxBoundary, execution: GuardableExecution, workingDirectory?: string): string | undefined {
   const agent = execution.agent
   const name = execution.name
   if (agent === undefined) {
@@ -449,7 +479,7 @@ export function guardToolExecution(boundary: SandboxBoundary, execution: Guardab
   if (role === 'child') {
     return WORKSTATION_TOOLS.has(name) ? '严格沙箱拒绝：该会话不是工作台受管角色，不能调用工作台工具。' : undefined
   }
-  const cwd = agent.session.header.cwd
+  const cwd = workingDirectory ?? agent.session.header.cwd
   if (name === 'copy_to_sandbox' && role === 'reviewer') {
     return '严格沙箱拒绝 copy_to_sandbox：验收会话只读。'
   }
@@ -478,7 +508,19 @@ export function guardToolExecution(boundary: SandboxBoundary, execution: Guardab
       return error instanceof Error ? error.message : String(error)
     }
   }
-  if (name === 'read_file') return check(pathField(args, 'path', 'file_path'), 'path', 'read')
+  if (name === 'read_file') {
+    const input = pathField(args, 'path', 'file_path')
+    if (input === undefined) return `严格沙箱拒绝 ${name}：缺少路径参数 path。`
+    if (role === 'main') {
+      try {
+        boundary.resolveMainRead(input, cwd === undefined ? {} : { cwd })
+        return undefined
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      }
+    }
+    return check(input, 'path', 'read')
+  }
   if (name === 'read') return check(pathField(args, 'file_path', 'path'), 'file_path', 'read')
   if (name === 'write' || name === 'edit') {
     if (effectiveCwd === undefined) return `严格沙箱拒绝 ${name}：worker 工作目录不可用。`

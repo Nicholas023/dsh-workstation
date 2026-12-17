@@ -2,7 +2,7 @@
 
 基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的任务驱动 AI 工作台：用「任务书 → 执行 → 验收」三个受管会话来干一件活，而不是在一个会话里把所有事混着干完。
 
-本仓库是 `Nicholas023/dsh-workstation`，一个单机自用的 fork：以 DeepSeek Harness `0.2.2-rc.5` 的源码为基座（上游 MIT；本仓库原创部分也以 MIT 发布），裁掉与工作台无关的上游表面（文档站、Python SDK、Electron 桌面端、性能基准、发布流程等），保留运行与构建必需的 `packages/`、`vendor/`、`apps/cli`、`apps/web`，并在其上加入 `workstation/` 工作系统。
+本仓库是 `Nicholas023/dsh-workstation`，一个单机自用的 fork：以 DeepSeek Harness `0.3.0-rc.3` 的源码为基座（上游 MIT；本仓库原创部分也以 MIT 发布），裁掉与工作台无关的上游表面（文档站、Python SDK、Electron 桌面端、性能基准、发布流程等），保留运行与构建必需的 `packages/`、`vendor/`、`apps/cli`、`apps/web`，并在其上加入 `workstation/` 工作系统。
 
 ---
 
@@ -14,7 +14,7 @@ DSH 原生是「一个会话 + 一堆工具」。一条长任务里，规划、�
 
 | 角色 | 会话 id | 干什么 | 关键约束 |
 | --- | --- | --- | --- |
-| 主会话 | `dsh-workstation-main` | 和用户对话、写任务书、派发、收结论 | 不挂任何官方工具，只允许 7 个工作台工具 |
+| 主会话 | `dsh-workstation-main` | 和用户对话、写任务书、派发、收结论 | 不挂任何官方工具，只允许 8 个工作台工具 |
 | 执行会话 | `dsh-workstation-worker-<task>` | 在任务自己的 git worktree 里干活 | 前台命令 5 秒转后台，避免会话被长命令卡死 |
 | 验收会话 | `dsh-workstation-reviewer-<task>` | 只读审 diff，跑构建和测试，给证据 | 文件写入/编辑关闭，超时 10 分钟 |
 
@@ -30,7 +30,7 @@ DSH 原生是「一个会话 + 一堆工具」。一条长任务里，规划、�
 
 ## 安装与启动
 
-前置条件：Windows + Node.js ≥ 24.9，已经有一份可用的 DSH 运行时。
+前置条件：Windows + Node.js ^24.22.3 或 >=26.13.1，已经有一份可用的 DSH 运行时。
 
 ```powershell
 # 1. 安装依赖并构建（在源码根目录）
@@ -117,9 +117,9 @@ reference/      参考项目源码，只作阅读，不参与构建
 
 ## 与上游 DSH 的关系
 
-- 本仓库 fork 自 **DeepSeek Harness `0.2.2-rc.5`**：上游基座是 MIT 许可，本仓库原创部分也以 MIT 发布（见[许可](#许可)）。
+- 本仓库 fork 自 **DeepSeek Harness `0.3.0-rc.3`**：上游基座是 MIT 许可，本仓库原创部分也以 MIT 发布（见[许可](#许可)）。
 - 上游代码的版权与许可声明保留在 [`LICENSES/MIT-DeepSeek-Harness.txt`](LICENSES/MIT-DeepSeek-Harness.txt)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 中；`vendor/` 下每个目录都保留自己的上游 `LICENSE`。
-- 已裁掉的上游表面：`.github/`、`website/`、`python/`、`native/`、`benchmarks/`、`snapshots/`、`apps/desktop/`、`apps/desktop-host/`、`apps/plugin-market-generator/`，以及只服务这些目录的文档与脚本。
+- 已裁掉的上游表面：`.github/` 中除 `.github/workflows/ci.yml` 外的部分、`website/`、`python/`、`native/`、`benchmarks/`、`snapshots/`、`apps/desktop/`、`apps/desktop-host/`、`apps/plugin-market-generator/`，以及只服务这些目录的文档与脚本。
 - 原本由 `native/system` 提供的 `@deepseek-ai/node-addon-system` 改为从 npm 消费同版本发布物；包名 `@deepseek-ai/*` 一律不改，以免打断 workspace 依赖与构建。
 - 本仓库**不跟进上游**，不做合并比对。需要跟随时由仓库所有者明确发起。
 
@@ -144,7 +144,7 @@ Portions derived from DeepSeek Harness, Copyright (c) 2026 DeepSeek, MIT.
 
 ## dsh-workstation (English)
 
-A task-driven AI workbench built on DeepSeek Harness, forked from `0.2.2-rc.5` (both the upstream base and this fork are MIT-licensed). One long task becomes three supervised sessions — **main** (talks to you, writes the task brief), **worker** (does the work inside its own git worktree), **reviewer** (read-only, reviews the diff and must produce evidence) — coordinated by a task ledger and an eight-column kanban UI that ships as a DSH profile bundle.
+A task-driven AI workbench built on DeepSeek Harness, forked from `0.3.0-rc.3` (both the upstream base and this fork are MIT-licensed). One long task becomes three supervised sessions — **main** (talks to you, writes the task brief), **worker** (does the work inside its own git worktree), **reviewer** (read-only, reviews the diff and must produce evidence) — coordinated by a task ledger and an eight-column kanban UI that ships as a DSH profile bundle.
 
 Everything not needed by the workbench has been removed from this fork: the documentation site, Python SDK, native addons, Electron desktop app, benchmarks, recorded session snapshots, and the release workflows. The `packages/`, `vendor/`, `apps/cli`, and `apps/web` base is kept intact because the workbench builds and runs on it.
 

@@ -39,7 +39,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
-          node-version: 24
+          node-version: 24.22.3
           cache: pnpm
           # 工作台 UI 有独立 lockfile，与根 lockfile 一起作为缓存键。
           cache-dependency-path: |

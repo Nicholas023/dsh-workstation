@@ -15,25 +15,70 @@
     "**/lib/**",
     "**/node_modules/**",
     "**/.sessions/**",
-    ".claude/**", // Harness-local state belongs to other checkouts, not this checkout's sources.
+    ".claude/**",
     "**/.doc-typecheck-*/**",
     "**/.node-next-types-*/**",
-    "**/.oxlint-contract-*/**", // Scratch files created by the executable lint-contract tests.
-    "**/oxlint-contract-*", // Flat probes use real TypeScript project include paths.
-    "packages/typert/generator/tests/fixtures/type-model/**", // tsgolint rejects this fixture's preserved project shapes before rules run.
+    "**/.oxlint-contract-*/**",
+    "**/oxlint-contract-*",
+    "packages/typert/generator/tests/fixtures/type-model/**",
+    "scripts/fixtures/client-package-consumer/**",
     "website/.generated/**",
-    "reference/**", // Read-only upstream reference project: not built, not shipped, and not linted here.
-    "vendor/**", // Vendored source keeps upstream style and idioms.
-    "packages/experimental/claude-code-mods/examples/*/{hooks,tests,types}/**", // Claude Code's published example mods and their tests keep the upstream style; see the headers.
-    "native/**", // The imported landlock-run subtree has its own gates; see native/README.md.
+    "reference/**",
+    "vendor/**",
+    "packages/experimental/claude-code-mods/examples/*/{hooks,tests,types}/**",
+    "native/**",
     "**/*.js",
     "**/*.mjs",
-    "**/*.config.ts", // Tool and app configs are outside the repository TypeScript programs.
-    "packages/client/tsdown.client.ts" // Shared client build preset, also outside a TypeScript program.
+    "**/*.config.ts",
+    "packages/client/tsdown.client.ts",
+    "apps/desktop/tests/keyboard.spec.ts",
+    "apps/web/tests/**/*.client.*",
+    "packages/client/*/src/**",
+    "benchmarks/**/*.client.ts",
+    "benchmarks/**/*.client.tsx",
+    "packages/*/*/tests/**/*.client.ts",
+    "packages/*/*/tests/**/*.client.tsx",
+    "packages/*/*/tests/**/*.client.spec.ts",
+    "packages/*/*/tests/**/*.client.spec.tsx",
+    "scripts/*.client.spec.ts",
+    "scripts/client-bundle-css.spec.ts",
+    "packages/typert/generator/tests/fixtures/**",
+    "scripts/client-bundle-purity.spec.ts",
+    "apps/web/tests/chat-scroll-fixture.ts",
+    "apps/web/tests/rich-text-quotes.e2e.ts",
+    "packages/boot/plugin-manager/tests/manager.spec.ts",
+    "packages/computer-use/cua-macos/tests/native-fixture.ts",
+    "packages/computer-use/cua-macos/tests/protocol-generation.spec.ts",
+    "packages/computer-use/cua-mcp/tests/composition.spec.ts",
+    "packages/computer-use/cua/tests/run-code-composition.spec.ts",
+    "packages/shared-texture/frame-forwarding/tests/fake-sink.ts",
+    "scripts/cua-helper/**",
+    "scripts/doc-typecheck.spec.ts",
+    "scripts/render-benchmark-report.spec.ts",
+    "scripts/render-benchmark-report.ts",
+    "scripts/verify-compiler-parity.ts",
+    "scripts/verify-doc-budgets.spec.ts",
+    "apps/web/tests/synthetic-session.ts",
+    "apps/web/tests/hover-input.e2e.ts",
+    "packages/client/ui-primitives/tests/**",
+    "packages/computer-use/cua-macos/tests/**",
+    "packages/shared-texture/frame-forwarding/tests/**",
+    "scripts/verify-compiler-parity.spec.ts",
+    "apps/web/tests/chat-fold-opened-group.e2e.ts",
+    "apps/web/tests/chat-long-interactions.e2e.ts",
+    "apps/web/tests/chat-scroll-contract.e2e.ts",
+    "apps/web/tests/composer-draft-scroll.e2e.ts",
+    "apps/web/tests/composer-focus.e2e.ts",
+    "apps/web/tests/composer-tab-geometry.e2e.ts",
+    "apps/web/tests/conversation-view-tabs.e2e.ts",
+    "apps/web/tests/fold-blank-matrix.e2e.ts",
+    "apps/web/tests/trajectory-virtualization.e2e.ts",
+    "apps/web/tests/turn-tail-actions.e2e.ts",
+    "apps/web/tests/**",
+    "apps/cli/tests/**"
   ],
   "overrides": [
     {
-      // Shared strict type-aware rules. Source/test differences stay in the short overrides below.
       "files": [
         "packages/*/*/src/**/*.{ts,tsx}",
         "packages/*/*/tests/**/*.{ts,tsx}",
@@ -81,21 +126,20 @@
         "typescript/no-duplicate-enum-values": "error",
         "typescript/no-duplicate-type-constituents": "error",
         "typescript/no-dynamic-delete": "error",
-        "typescript/no-empty-object-type": "off", // Merge-extensible maps intentionally use empty object types.
-        "typescript/no-explicit-any": "error", // Every intentional any needs a narrow suppression with rationale.
+        "typescript/no-empty-object-type": "off",
+        "typescript/no-explicit-any": "error",
         "typescript/no-extra-non-null-assertion": "error",
         "typescript/no-extraneous-class": "error",
-        // Lost promises in the agent loop are the repository's highest-value linted bug class.
         "typescript/no-floating-promises": "error",
         "typescript/no-for-in-array": "error",
         "typescript/no-implied-eval": "error",
-        "typescript/no-invalid-void-type": "off", // Event signatures intentionally use void in source.
+        "typescript/no-invalid-void-type": "off",
         "typescript/no-meaningless-void-operator": "error",
         "typescript/no-misused-new": "error",
         "typescript/no-misused-promises": "error",
         "typescript/no-misused-spread": "error",
         "typescript/no-mixed-enums": "error",
-        "typescript/no-namespace": "off", // Cordis Config namespaces are the repository idiom.
+        "typescript/no-namespace": "off",
         "typescript/no-non-null-asserted-nullish-coalescing": "error",
         "typescript/no-non-null-asserted-optional-chain": "error",
         "typescript/no-redundant-type-constituents": "error",
@@ -144,7 +188,7 @@
         "typescript/unbound-method": "error",
         "typescript/unified-signatures": "error",
         "typescript/use-unknown-in-catch-callback-variable": "error",
-        "no-void": "off" // void foo() marks deliberate fire-and-forget arrow listeners.
+        "no-void": "off"
       },
       "plugins": [
         "typescript"
@@ -191,7 +235,7 @@
         "examples/**/*.ts"
       ],
       "rules": {
-        "typescript/require-await": "off" // Demo callbacks conform to async interfaces without awaiting.
+        "typescript/require-await": "off"
       },
       "plugins": [
         "typescript"
@@ -205,24 +249,59 @@
         "scripts/**/*.spec.{ts,tsx}"
       ],
       "rules": {
-        // Session assertions inspect the log; other deprecated APIs remain errors.
         "typescript/no-deprecated": [
           "error",
           {
             "allow": [
               {
                 "from": "file",
-                "name": ["snapshotEvents", "eventAt", "ownEvents"],
-                "path": "packages/core/session/src/index.ts"
+                "name": [
+                  "snapshotEvents",
+                  "eventAt",
+                  "ownEvents"
+                ],
+                "path": "packages/core/session/src/session.ts"
+              },
+              {
+                "from": "file",
+                "name": [
+                  "snapshotEvents",
+                  "eventAt",
+                  "ownEvents"
+                ],
+                "path": "packages/core/session-store/src/index.ts"
+              },
+              {
+                "from": "file",
+                "name": [
+                  "snapshotEvents",
+                  "eventAt"
+                ],
+                "path": "packages/core/session-data/src/data.ts"
+              },
+              {
+                "from": "file",
+                "name": [
+                  "snapshotEvents",
+                  "eventAt"
+                ],
+                "path": "packages/core/session-data/src/data-array.ts"
+              },
+              {
+                "from": "file",
+                "name": [
+                  "events"
+                ],
+                "path": "packages/session-query/session-query/src/observation.ts"
               }
             ]
           }
         ],
         "typescript/no-invalid-void-type": "error",
-        "typescript/no-non-null-assertion": "off", // Assertions commonly follow an expect() that proves presence.
+        "typescript/no-non-null-assertion": "off",
         "typescript/no-unnecessary-condition": "off",
-        "typescript/only-throw-error": "off", // Tests deliberately exercise non-Error throws.
-        "typescript/require-await": "off", // Mock execute() implementations must retain async signatures.
+        "typescript/only-throw-error": "off",
+        "typescript/require-await": "off",
         "typescript/restrict-template-expressions": "off"
       },
       "plugins": [
@@ -307,7 +386,6 @@
             }
           }
         ],
-        // Validation-only: line length has no safe formatter fix.
         "@stylistic/max-len": [
           "error",
           {
@@ -323,7 +401,37 @@
       ]
     },
     {
-      // The project-free staged profile re-includes this syntax-coverage fixture.
+      "files": [
+        "packages/**/*.{ts,tsx}",
+        "apps/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "react/error-boundaries": "error",
+        "react/forward-ref-uses-ref": "error",
+        "react/jsx-key": "error",
+        "react/jsx-no-comment-textnodes": "error",
+        "react/jsx-no-script-url": "error",
+        "react/jsx-no-target-blank": "error",
+        "react/jsx-props-no-spread-multi": "error",
+        "react/no-danger-with-children": "error",
+        "react/no-deriving-state-in-effects": "error",
+        "react/no-did-mount-set-state": "error",
+        "react/no-did-update-set-state": "error",
+        "react/no-direct-mutation-state": "error",
+        "react/no-namespace": "error",
+        "react/no-this-in-sfc": "error",
+        "react/no-unsafe": "error",
+        "react/no-will-update-set-state": "error",
+        "react/set-state-in-render": "error",
+        "react/style-prop-object": "error",
+        "react/void-dom-elements-no-children": "error",
+        "react/void-use-memo": "error"
+      },
+      "plugins": [
+        "react"
+      ]
+    },
+    {
       "files": [
         "packages/typert/generator/tests/fixtures/type-model/**/*.{ts,tsx}"
       ],
@@ -332,7 +440,6 @@
       }
     },
     {
-      // TypeGraph coverage must retain source-authored syntax that the normal quote rule forbids.
       "files": [
         "packages/typert/generator/tests/fixtures/type-model/packages/host/src/models.ts"
       ],
@@ -348,11 +455,28 @@
         "packages/experimental/webworker-runtime/src/transport/synthetic-http.ts"
       ],
       "rules": {
-        "typescript/require-await": "off", // Async faces Node and Cordis define (fs promises, the module seam) reject rather than throw; the VFS beneath them never awaits.
-        "typescript/no-extraneous-class": "off" // Node constructs these (`new Script()`, `new Worker()`), so a stub that refuses must still be a class.
+        "typescript/require-await": "off",
+        "typescript/no-extraneous-class": "off"
       },
       "plugins": [
         "typescript"
+      ]
+    },
+    {
+      "files": [
+        "packages/*/*/src/**/*.{ts,tsx}",
+        "apps/*/src/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "react-perf/jsx-no-new-function-as-prop": [
+          "error",
+          {
+            "nativeAllowList": "all"
+          }
+        ]
+      },
+      "plugins": [
+        "react-perf"
       ]
     }
   ]

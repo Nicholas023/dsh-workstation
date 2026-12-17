@@ -504,14 +504,14 @@ export class WorkstationRuntime implements WorkstationApi {
     if (this.isBoundaryWorkspace(root)) {
       return [
         `你的默认工作区根是 ${root}。`,
-        `智能体只能处理 sandbox（${this.boundary.sandboxDir}）或已配置工作区内的文件；其他位置只能通过 copy_to_sandbox 复制到 sandbox/inbox 后再处理，不能直接读取、搜索、修改或执行。`,
+        `主会话可以用 read_file 只读查看任意普通主机文件；凭据、工作台运行数据、安装代码、.git 和硬链接不开放。写入仍只允许 sandbox（${this.boundary.sandboxDir}）或已配置工作区内的文件；worker 和 reviewer 的权限不变。`,
         '写任务书时，任务书的 workdir 优先从这个根下面选，必须是已存在的绝对目录；不在任何 git 仓库内时，系统会自动 git init 并创建基线提交（设置里可关闭），超过体积或文件数上限、存在 Windows 非法文件名、或 git 初始化失败会返回结构化错误。',
         '不要修改工作台数据目录、安装代码或系统临时目录：会话日志、任务台账与 settings.json 都由工作台自己管理。',
       ].join('\n')
     }
     return [
       `当前没有可用的默认工作区根（设置为：${root.length === 0 ? '空' : root}），主会话 cwd 暂时回退到安装沙箱 ${this.boundary.sandboxDir}。`,
-      `智能体只能处理 sandbox（${this.boundary.sandboxDir}）内的文件；其他位置只能先复制到 sandbox/inbox。设置页可添加一个不包含应用/数据的已存在工作区根。`,
+      `主会话仍可用 read_file 只读查看任意普通主机文件（凭据、工作台运行数据、安装代码、.git 和硬链接不开放）；写入仍只允许 sandbox（${this.boundary.sandboxDir}）内的文件；worker 和 reviewer 的权限不变。设置页可添加一个不包含应用/数据的已存在工作区根。`,
       '不要修改工作台数据目录、安装代码或系统临时目录。',
     ].join('\n')
   }
@@ -927,7 +927,8 @@ export class WorkstationRuntime implements WorkstationApi {
       const saved = this.settingsStore.save({ ...next, workspaceRoot: root })
       const mainId = this.sessions.mainSessionId
       const existing = this.ctx.agents.get(mainId as SessionId)
-      const existingCwd = existing?.session.header.cwd
+      const existingWorkingDirectory = existing === undefined ? undefined : (this.ctx as any).get?.('workingDirectory')?.get?.(existing.session) as string | undefined
+      const existingCwd = existingWorkingDirectory ?? existing?.session.header.cwd
       if (existing !== undefined && existingCwd !== undefined && existingCwd !== (boundaryWorkspace ?? this.boundary.sandboxDir)) {
         const rotated = await this.resetChat()
         const current = this.ctx.agents.get(rotated as SessionId)

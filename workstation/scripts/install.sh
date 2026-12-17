@@ -136,10 +136,15 @@ if [ -z "$NODE_BIN" ]; then
   NODE_BIN="$(command -v node 2>/dev/null || true)"
 fi
 if [ -z "$NODE_BIN" ] || [ ! -x "$NODE_BIN" ]; then
-  echo "no node executable: put node on PATH, pass -n, or set DSH_NODE_EXECUTABLE (node >= 24.9 required)" >&2
+  echo "no node executable: put node on PATH, pass -n, or set DSH_NODE_EXECUTABLE (DSH 0.3.0-rc.3 requires node ^24.22.3 || >=26.13.1)" >&2
   exit 1
 fi
 NODE_BIN="$(cd "$(dirname "$NODE_BIN")" && pwd)/$(basename "$NODE_BIN")"
+NODE_VERSION="$("$NODE_BIN" --version 2>/dev/null || true)"
+if ! "$NODE_BIN" -e 'const [major, minor, patch] = process.versions.node.split("-")[0].split(".").map(Number); const ok = (major === 24 && (minor > 22 || (minor === 22 && patch >= 3))) || (major > 26 || (major === 26 && (minor > 13 || (minor === 13 && patch >= 1)))); process.exit(ok ? 0 : 1)' >/dev/null 2>&1; then
+  echo "unsupported node version ${NODE_VERSION:-unknown} at $NODE_BIN: DSH 0.3.0-rc.3 requires node ^24.22.3 || >=26.13.1" >&2
+  exit 1
+fi
 note "node:    $NODE_BIN"
 
 if [ -e "$APP_BUNDLE_DIR" ] && [ "$FORCE" -ne 1 ]; then

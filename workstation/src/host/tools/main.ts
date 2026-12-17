@@ -12,6 +12,7 @@ import { OPEN_STATES, type TaskState } from '../../shared/types.ts'
 import { createWorktree, headOf, repoRootOf } from '../git.ts'
 import type { TaskRow } from '../ledger.ts'
 import { sessionIdOf } from '../sessions.ts'
+import { managedRole } from '../sandbox.ts'
 import type { ToolKit } from './index.ts'
 
 /** Largest file `read_file` opens; anything bigger is refused instead of loaded. */
@@ -50,7 +51,7 @@ export function mainTools(kit: ToolKit): readonly ToolDefinition[] {
   return [
     kit.define({
       name: 'read_file',
-      description: '只读读取 sandbox 或已配置工作区内的文件或目录。用于读取任务书、汇报和验收证据；其他位置先用 copy_to_sandbox 复制进沙箱。单次最多返回 200KB，二进制文件和超大文件会被拒绝。',
+      description: '只读读取文件或目录。主会话可只读查看任意普通主机文件（凭据、工作台运行数据、应用文件、.git 与硬链接除外），包括旧 dataDir/tasks 与 worktrees；写入仍只允许 sandbox 或已配置工作区。单次最多返回 200KB，二进制文件和超大文件会被拒绝。',
       schema: z.strictObject({
         path: z.string().min(1).describe('文件或目录的路径；相对路径按当前会话的工作目录解析'),
         offset: z.number().int().min(1).optional().describe('起始行号，从 1 开始；默认 1'),
@@ -58,10 +59,12 @@ export function mainTools(kit: ToolKit): readonly ToolDefinition[] {
           .describe(`最多读取的行数，默认 ${DEFAULT_READ_LINES}，上限 ${MAX_READ_LINES}`),
       }),
       execute: async (args, exec) => {
-        const cwd = exec.agent?.session.header.cwd ?? process.cwd()
+        const workingDirectory = (kit.ctx as any).get?.('workingDirectory')?.get?.(exec.agent?.session) as string | undefined
+        const cwd = workingDirectory ?? exec.agent?.session.header.cwd ?? process.cwd()
         let target: string
         try {
-          target = kit.boundary === undefined ? resolve(cwd, args.path) : kit.boundary.resolvePath(args.path, { cwd, access: 'read' }).path
+          const mainRole = exec.agent === undefined || managedRole(exec.agent) === 'main'
+          target = kit.boundary === undefined ? resolve(cwd, args.path) : mainRole ? kit.boundary.resolveMainRead(args.path, { cwd }).path : kit.boundary.resolvePath(args.path, { cwd, access: 'read' }).path
         } catch (error) {
           return kit.fail('sandbox_denied', kit.messageOf(error))
         }

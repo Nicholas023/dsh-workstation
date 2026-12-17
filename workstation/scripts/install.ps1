@@ -49,7 +49,7 @@
     - a deployed runtime: from the repository root, run pnpm deploy for
       dsh-workstation-deploy-root into <AppDir>\runtime (see workstation\README.md);
     - a built bundle: run `cd workstation && pnpm exec tsdown` first (lib\index.js must exist);
-    - node on PATH, or $env:DSH_NODE_EXECUTABLE pointing at node.exe.
+    - node on PATH, or $env:DSH_NODE_EXECUTABLE pointing at node.exe; the resolved node must satisfy ^24.22.3 || >=26.13.1.
 
 .EXAMPLE
   # Authorize this yourself after reading it; the agent that wrote it does not run it.
@@ -80,6 +80,26 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+function Assert-NodeVersion {
+    param([string]$Path)
+    $versionText = ''
+    try {
+        $versionText = [string]((& $Path --version 2>$null) | Select-Object -First 1)
+    } catch {
+        throw ("Unable to run node at '" + $Path + "' to check its version: " + $_.Exception.Message)
+    }
+    $trimmed = $versionText.Trim()
+    if ($LASTEXITCODE -ne 0 -or $trimmed -notmatch '^v?(\d+)\.(\d+)\.(\d+)') {
+        throw ("Unable to determine the node version at '" + $Path + "'. DSH 0.3.0-rc.3 requires node ^24.22.3 || >=26.13.1.")
+    }
+    $major = [int]$Matches[1]
+    $minor = [int]$Matches[2]
+    $patch = [int]$Matches[3]
+    $supported = ($major -eq 24 -and ($minor -gt 22 -or ($minor -eq 22 -and $patch -ge 3))) -or ($major -ge 26 -and ($major -gt 26 -or $minor -gt 13 -or ($minor -eq 13 -and $patch -ge 1)))
+    if (-not $supported) {
+        throw ("Unsupported node version " + $trimmed + " at '" + $Path + "'. DSH 0.3.0-rc.3 requires node ^24.22.3 || >=26.13.1; set DSH_NODE_EXECUTABLE to a supported node executable.")
+    }
+}
 function Resolve-InstallTarget {
   param([string]$Path)
   $cursor = [System.IO.Path]::GetFullPath($Path)
@@ -278,9 +298,10 @@ if ([string]::IsNullOrWhiteSpace($nodePath)) {
 }
 if ([string]::IsNullOrWhiteSpace($nodePath) -or -not (Test-Path -LiteralPath $nodePath)) {
   throw ("No node executable. Put node on PATH, or set DSH_NODE_EXECUTABLE to node.exe.`n" +
-    'node >= 24.9 is required by this DSH release.')
+    'DSH 0.3.0-rc.3 requires node ^24.22.3 || >=26.13.1.')
 }
 $nodePath = (Resolve-Path -LiteralPath $nodePath).ProviderPath
+Assert-NodeVersion $nodePath
 Write-Note ("node:    " + $nodePath)
 
 if ((Test-Path -LiteralPath $appBundleDir) -and (-not $Force)) {

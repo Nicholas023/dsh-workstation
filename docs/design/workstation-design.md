@@ -4,7 +4,7 @@
 > 最近更新：2026-12-10
 > 项目英文名：dsh-workstation
 > 项目中文名：dsh超级Agent工作台
-> 基线：DeepSeek Harness 源码 0.2.2-rc.5（用户引用的 `deepseek-harness-dsh-v0.2.2-rc.5.zip`，与当前运行版本一致）
+> 基线：DeepSeek Harness 源码 0.2.2-rc.5（用户引用的 `deepseek-harness-dsh-v0.2.2-rc.5.zip`；历史设计文档，不代表当前运行版本）
 
 本文档是用户与 AI 助手逐条确认后的设计记录。每条决策注明状态：**已确认**（用户明确选择）、**默认实现**（AI 提出、用户未反对，可改）、**待确认**。
 

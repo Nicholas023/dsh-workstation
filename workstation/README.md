@@ -1,6 +1,6 @@
 # dsh-workstation
 
-任务驱动的工作台 bundle：在 DeepSeek Harness（`0.2.2-rc.5` 基座）之上，用「任务书 → 执行 → 验收」三个受管会话替代「一个会话干完所有事」。
+任务驱动的工作台 bundle：在 DeepSeek Harness（`0.3.0-rc.3` 基座）之上，用「任务书 → 执行 → 验收」三个受管会话替代「一个会话干完所有事」。
 
 ## 这是什么
 
@@ -71,9 +71,9 @@ bundle 层插入的 Host 行**故意不带 config**：
 
 ### 严格文件边界
 
-工作台会话的文件工具只允许访问 `sandbox/` 与设置里显式配置的一个已存在工作区根。`appDir`、`dataDir`、DSH home 和任务元数据由 Host 保护；任务书和附件只读，`.git/` 内容不可访问。worker 只能写入自己的任务 worktree，不挂载通用搜索插件。reviewer 没有通用文件浏览能力，只能读取当前任务的任务书和限长已提交 diff。未知工具、任意 shell、后台命令、技能、待办插件和子代理不向工作台角色开放；审批策略固定为 `never`。
+主会话的 `read_file` 可以只读查看任意普通主机文件，包括旧 `dataDir/tasks` 与旧 `dataDir/worktrees`；凭据、工作台运行数据、`appDir`、DSH home、`.git/` 与硬链接仍被拒绝。主会话写入仍只允许 `sandbox/` 与设置里显式配置的一个已存在工作区根。worker 和 reviewer 的角色边界不因主会话放宽而改变：worker 的 `read`/`read_file` 仍按允许根检查，只能写入自己的任务 worktree，也不挂载通用搜索插件；reviewer 没有通用文件浏览能力，只能读取当前任务的任务书和限长已提交 diff。任务书和附件只读。未知工具、任意 shell、后台命令、技能、待办插件和子代理不向工作台角色开放；审批策略固定为 `never`。
 
-需要处理允许根以外的普通文件时，先用 `copy_to_sandbox` 将其复制到 `sandbox/inbox/`，再读取副本。应用和工作台数据不可复制；单文件复制上限 32 MiB，覆盖目标必须显式指定。符号链接/junction 逃逸、外部路径、Windows UNC/device/ADS 路径都会拒绝。
+需要把外部普通文件放入沙箱时，仍可用 `copy_to_sandbox` 复制到 `sandbox/inbox/` 后处理副本。应用和工作台数据不可复制；单文件复制上限 32 MiB，覆盖目标必须显式指定。符号链接/junction 逃逸、外部路径、Windows UNC/device/ADS 路径都会拒绝。
 
 新装默认只授权安装沙箱。工作区必须是已存在的目录，不能与安装目录重叠。切换或清空工作区会撤销旧授权。旧任务恢复、提交和合并时会重新检查权限。
 
@@ -147,7 +147,7 @@ workstation/scripts/install.sh -a "$HOME/dsh-workstation/app" -d "$HOME/dsh-work
 
 `install.sh` 在 Windows 的 Git-Bash / MSYS 下会直接拒绝并提示改用 `install.ps1`：那里文件操作要 `/d/...` 而 `DSH_HOME` 必须是 `D:\...`，混着写只会装出半个坏的布局。
 
-参数（`install.ps1`）：`-AppDir`（默认 `D:\dsh-workstation\app`）、`-DataDir`（默认 `D:\dsh-workstation\data`）、`-SandboxDir`（默认 `D:\dsh-workstation\sandbox`）、`-Port`（默认 18082）、`-Force`（替换已有副本）、`-NoShortcut`（跳过快捷方式，自动化用）。node 从 `DSH_NODE_EXECUTABLE` 或 PATH 探测后**固化绝对路径**到启动器；值不是 node 启动器（例如 `DeepSeek Harness.exe`）时会被明确忽略并提示。`install.sh` 用 `-a/-d/-s/-p/-n/-f`，其中 `-n` 指定 node。
+参数（`install.ps1`）：`-AppDir`（默认 `D:\dsh-workstation\app`）、`-DataDir`（默认 `D:\dsh-workstation\data`）、`-SandboxDir`（默认 `D:\dsh-workstation\sandbox`）、`-Port`（默认 18082）、`-Force`（替换已有副本）、`-NoShortcut`（跳过快捷方式，自动化用）。node 从 `DSH_NODE_EXECUTABLE` 或 PATH 探测后**固化绝对路径**到启动器；值不是 node 启动器（例如 `DeepSeek Harness.exe`）时会被明确忽略并提示。解析出的 node 还必须满足 `^24.22.3 || >=26.13.1`，否则安装前报错退出。`install.sh` 用 `-a/-d/-s/-p/-n/-f`，其中 `-n` 指定 node。
 
 脚本按顺序做七件事：
 
@@ -161,7 +161,7 @@ workstation/scripts/install.sh -a "$HOME/dsh-workstation/app" -d "$HOME/dsh-work
 
 关于第 3 步的路径：profile 固定在 `$DSH_HOME/profiles/<name>`，所以从 profile 目录到 `<AppDir>\workstation` 是**跨目录**的。脚本不写死深度，而是算出真实相对路径（`install.ps1` 用自己的 `Get-RelativePath`，因为 Windows PowerShell 5.1 的 .NET Framework 没有 `Path.GetRelativePath`；`install.sh` 用 `realpath --relative-to`），当前默认布局下结果是 `link:../../../app/workstation`。写死 `link:../workstation` 会指回 profile 自己。
 
-脚本对环境的前提只检查、不代做：runtime 已 deploy（第 1 步）、`lib/index.js` 已构建、node 可达。三者缺一个都会**报错退出**，不会带着半可用的布局继续装。
+脚本对环境的前提只检查、不代做：runtime 已 deploy（第 1 步）、`lib/index.js` 已构建、所选 node 满足 `^24.22.3 || >=26.13.1`。三者缺一个都会**报错退出**，不会带着半可用的布局继续装。
 
 ## 启动
 
@@ -176,7 +176,7 @@ powershell -ExecutionPolicy Bypass -File D:\dsh-workstation\app\start.ps1 -Port 
 
 ```powershell
 $env:DSH_HOME = 'D:\dsh-workstation\data'
-& 'D:\nodejs\node-v24.22.1-win-x64\node.exe' 'D:\dsh-workstation\app\runtime\node_modules\@deepseek-ai\dsh\lib\bin.js' --profile workstation --port 18082 --no-open
+& 'D:\nodejs\node-v24.22.3-win-x64\node.exe' 'D:\dsh-workstation\app\runtime\node_modules\@deepseek-ai\dsh\lib\bin.js' --profile workstation --port 18082 --no-open
 ```
 
 `--no-open` 只关掉「DSH 自己打开浏览器」这一步，`dsh web: http://...?token=...` 那行照旧打印——`/manage` 的跳转就是读这一行。

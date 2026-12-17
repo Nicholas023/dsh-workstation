@@ -25,6 +25,7 @@
     "@deepseek-ai/dsh-shell": "workspace:*",
     "@deepseek-ai/dsh-spill": "workspace:*",
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
-    "@deepseek-ai/dsh-workflow": "workspace:*"
+    "@deepseek-ai/dsh-workflow": "workspace:*",
+    "@deepseek-ai/dsh-session-data": "workspace:*"
   }
 }
