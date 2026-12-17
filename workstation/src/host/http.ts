@@ -17,6 +17,8 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import type { BoardPage, ChatStats, ModelSnapshot, ReviewRecord, TaskRecord, TaskReport, WorkstationSettings } from '../shared/types.ts'
 import type { BackupResult } from './backup.ts'
 import type { StateEvent } from './ledger.ts'
+import type { ResearchService } from './research-service.ts'
+import { routeResearch } from './research-http.ts'
 
 /** Actions the board may request from the Host. */
 export type BoardAction = 'stop' | 'retry' | 'cancel' | 'continue' | 'terminate'
@@ -176,14 +178,14 @@ export interface WorkstationApi {
 export const API_PREFIX = '/workstation/api'
 
 /** Register the API on the host's loopback web server. */
-export function registerHttp(ctx: Context, api: WorkstationApi): () => void {
+export function registerHttp(ctx: Context, api: WorkstationApi, research?: ResearchService): () => void {
   return ctx.webServer.register({
     kind: 'prefix',
     auth: 'anonymous',
     path: '/workstation',
     handler: async (req, res) => {
       try {
-        await route(req, res, ctx, api)
+        await route(req, res, ctx, api, research)
       } catch (error) {
         json(res, 500, { ok: false, error: { code: 'internal', message: String(error) } })
       }
@@ -192,7 +194,7 @@ export function registerHttp(ctx: Context, api: WorkstationApi): () => void {
 }
 
 /** Route one request; every branch answers with JSON except the chat stream. */
-async function route(req: IncomingMessage, res: ServerResponse, ctx: Context, api: WorkstationApi): Promise<void> {
+async function route(req: IncomingMessage, res: ServerResponse, ctx: Context, api: WorkstationApi, research?: ResearchService): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://127.0.0.1')
   const path = url.pathname.replace(/\/+$/, '')
   const method = req.method ?? 'GET'
@@ -202,6 +204,10 @@ async function route(req: IncomingMessage, res: ServerResponse, ctx: Context, ap
     json(res, 403, { ok: false, error: { code: 'forbidden', message: 'same-origin request required' } })
     return
   }
+
+  // The research surface is separate: disabled mode is enforced inside its
+  // service, and its handlers validate their own bounded bodies.
+  if (research !== undefined && await routeResearch(req, res, url, research)) return
 
   if (method === 'GET' && path === `${API_PREFIX}/health`) {
     json(res, 200, api.health())

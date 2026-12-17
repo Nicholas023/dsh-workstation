@@ -1,0 +1,3 @@
+condition,items,rows,accuracy,both_correct_rate,margin_mean,clue_visible_rate,drop_pp_vs_A
+A,32,64,1.0,1.0,4.459171875,1.0,0.0
+B,32,64,0.46875,0.28125,0.12734375,0.5,53.125

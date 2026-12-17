@@ -1,7 +1,7 @@
 /**
  * Workbench shell.
  *
- * A fixed 260 px sidebar with the four primary destinations and a connection
+ * A fixed 260 px sidebar with the primary destinations and a connection
  * footer, plus the routed page body. The shell owns the health and open-task
  * polls so the footer, the chat task strip, and the board all read the same
  * ledger snapshot instead of each inventing one.
@@ -17,10 +17,11 @@ import type { TaskState } from './types'
 import { BoardPage } from './pages/BoardPage'
 import { ChatPage } from './pages/ChatPage'
 import { MachinePage } from './pages/MachinePage'
+import { ResearchPage } from './pages/ResearchPage'
 import { SettingsPage } from './pages/SettingsPage'
 
-/** The four primary destinations; anything else would break the "only four" rule. */
-type PageKey = 'chat' | 'board' | 'machine' | 'settings'
+/** Primary destinations; research is a separately enabled mode inside the same shell. */
+type PageKey = 'chat' | 'board' | 'machine' | 'research' | 'settings'
 
 /** One sidebar row. */
 interface NavEntry {
@@ -51,6 +52,12 @@ const ICONS: Record<PageKey, ReactElement> = {
       <path d="M5.9 3.8h3.2a2.9 2.9 0 0 1 2.9 2.9M5.9 12.2h3.2a2.9 2.9 0 0 0 2.9-2.9" fill="none" stroke="currentColor" strokeWidth="1.2" />
     </svg>
   ),
+  research: (
+    <svg viewBox="0 0 16 16" className="nav-icon" aria-hidden="true">
+      <path d="M3 2.2h7.2L13 5v8.8H3z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M4.8 8.2h5.4M4.8 10.7h4M10 2.4V5h2.8" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </svg>
+  ),
   settings: (
     <svg viewBox="0 0 16 16" className="nav-icon" aria-hidden="true">
       <circle cx="8" cy="8" r="2.3" fill="none" stroke="currentColor" strokeWidth="1.2" />
@@ -63,6 +70,7 @@ const ICONS: Record<PageKey, ReactElement> = {
 const NAV: readonly NavEntry[] = [
   { key: 'chat', label: '主聊天', icon: ICONS.chat },
   { key: 'board', label: '任务看板', icon: ICONS.board },
+  { key: 'research', label: '科研', icon: ICONS.research },
   { key: 'machine', label: '状态机', icon: ICONS.machine },
   { key: 'settings', label: '设置', icon: ICONS.settings },
 ]
@@ -177,6 +185,9 @@ export default function App(): ReactElement {
           : null}
         {page === 'machine'
           ? <MachinePage onFilter={states => { openBoard(states) }} />
+          : null}
+        {page === 'research'
+          ? <ResearchPage />
           : null}
         {page === 'settings'
           ? <SettingsPage onOpenMachine={() => { setPage('machine') }} />

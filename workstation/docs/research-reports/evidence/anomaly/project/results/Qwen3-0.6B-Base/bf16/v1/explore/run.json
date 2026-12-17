@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "mode": "offline-sim",
+  "simulated": true,
+  "model": "Qwen3-0.6B-Base",
+  "revision": "13d688626ac4217548a6cf818b8553af5babef30",
+  "dtype": "bf16",
+  "tag": "v1",
+  "split": "explore",
+  "dataset": "d595d3761f5f67bdd01b4ac4f4857b1143a2425a4999219a7c4c2a57983e2351",
+  "seed": 20261216,
+  "implementation": {
+    "protocol.py": "e005e2bf413db68ecb18f85e5a0e54ee06f4c293dddca124348a52f7224e1720",
+    "run_experiment.py": "4c4290e8e30a266523759b9ec8a0482b73932b25b2da9cd07d60a34cfb074d3e"
+  },
+  "protocol": {
+    "history": 3072,
+    "continuation": 128,
+    "keep": 512,
+    "layers": 28,
+    "prefix": 32,
+    "tail": 224,
+    "block": 64,
+    "top_k": 4,
+    "observation": 32,
+    "distances": [
+      64,
+      384,
+      1024,
+      2560
+    ],
+    "seed": 20261216,
+    "suites": {
+      "history": [
+        "A",
+        "R128",
+        "R512",
+        "R1024",
+        "R2048"
+      ],
+      "layers": [
+        "A",
+        "B",
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06",
+        "L07",
+        "L08",
+        "L09",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18",
+        "L19",
+        "L20",
+        "L21",
+        "L22",
+        "L23",
+        "L24",
+        "L25",
+        "L26",
+        "L27",
+        "L28"
+      ],
+      "select": [
+        "A",
+        "B",
+        "C",
+        "D17",
+        "D41",
+        "D89",
+        "E",
+        "F",
+        "G"
+      ],
+      "recall": [
+        "A",
+        "B"
+      ],
+      "retrieval": [
+        "A",
+        "B",
+        "C",
+        "D17",
+        "D41",
+        "D89",
+        "E",
+        "F",
+        "G"
+      ]
+    },
+    "domains": [
+      "zh",
+      "en",
+      "fiction",
+      "code"
+    ]
+  },
+  "outputRoot": "results/Qwen3-0.6B-Base/bf16/v1/explore",
+  "note": "Synthetic offline simulation only; no model, corpus, CUDA or network was used."
+}

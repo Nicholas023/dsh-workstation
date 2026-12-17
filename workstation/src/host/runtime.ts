@@ -31,6 +31,8 @@ import { OPEN_STATES } from '../shared/types.ts'
 import { BackupService, type BackupResult } from './backup.ts'
 import type { StateEvent, TaskRow } from './ledger.ts'
 import { TaskService } from './tasks.ts'
+import { ResearchService } from './research-service.ts'
+import { summarizeResearchWithModel } from './research-summary.ts'
 import { SettingsStore } from './settings.ts'
 import { applyModel, SessionManager } from './sessions.ts'
 import { SandboxBoundary } from './sandbox.ts'
@@ -98,6 +100,8 @@ export class WorkstationRuntime implements WorkstationApi {
   /** Strict path boundary shared by tools, sessions, and task worktrees. */
   private readonly boundary: SandboxBoundary
   private readonly tasks: TaskService
+  /** Independent research mode (own tables, own process admission, own restore). */
+  private readonly research: ResearchService
   private readonly sessions: SessionManager
   /** Names the live main-session generation so a reset survives a restart. */
   private readonly mainIdFile: string
@@ -179,6 +183,13 @@ export class WorkstationRuntime implements WorkstationApi {
       boundary: this.boundary,
       defaultModel: () => this.settingsStore.get().roles.worker.model,
     })
+    this.research = new ResearchService({
+      dataDir: config.dataDir,
+      // The default is off; when the user enables research summaries, use the
+      // existing main-role provider/model through ctx.llm.stream (no session).
+      summaryProvider: facts => summarizeResearchWithModel(ctx.llm, this.settingsStore.get().roles.main.model, facts),
+      summaryTimeoutMs: 10_000,
+    })
     this.sessions = new SessionManager({
       ctx,
       // SessionManager keeps the main cwd as its declared default; every
@@ -221,8 +232,12 @@ export class WorkstationRuntime implements WorkstationApi {
   private async mount(): Promise<void> {
     const ctx = this.ctx
 
+    // Research recovery runs independently of development-session restore.
+    // It only observes processes without a valid execution authorization.
+    await this.research.start()
+
     // HTTP API for the board, task details, actions, settings, chat, and models.
-    this.disposers.push(registerHttp(ctx, this))
+    this.disposers.push(registerHttp(ctx, this, this.research))
 
     // The workbench UI itself. A checkout without a UI build keeps running:
     // registerUi warns and registers nothing.
@@ -312,8 +327,12 @@ export class WorkstationRuntime implements WorkstationApi {
     } finally {
       // 无论关闭台账是否报错，都必须交还数据目录：留下的 pid 文件会让
       // 下一次启动误判“有人占用”。
-      this.started = false
-      this.releaseDataDirLock()
+      try {
+        this.research.close()
+      } finally {
+        this.started = false
+        this.releaseDataDirLock()
+      }
     }
   }
 

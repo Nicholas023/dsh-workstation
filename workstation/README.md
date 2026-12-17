@@ -2,6 +2,8 @@
 
 任务驱动的工作台 bundle：在 DeepSeek Harness（`0.3.0-rc.3` 基座）之上，用「任务书 → 执行 → 验收」三个受管会话替代「一个会话干完所有事」。
 
+> **科研模式（独立启用，默认关闭）**：接入说明、数据契约、权限范围、恢复与 AC-01–AC-10 证据见 [docs/research-mode.md](docs/research-mode.md)。首版只用**离线模拟数据**验收，真实 GPU 运行未执行。
+
 ## 这是什么
 
 `dsh-workstation` 是一个 **profile bundle**（`package.json` 的 `dsh.bundle.patch` 指向 `cordis.patch.yml`），在 profile 的 bundles 列表里排在 `@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app` 之后。它由三部分组成：
