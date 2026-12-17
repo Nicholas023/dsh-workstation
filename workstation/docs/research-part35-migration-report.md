@@ -1,7 +1,7 @@
 # Part 3.5 科研模式实装与项目迁移 · 维护报告
 
 > 任务 ID：docs35-dev（lead 汇总） · 日期：2026-12-18 · 任务书：《DSH-Workstation-科研模式实装与项目迁移任务书-20261217.md》
-> 基线：DSH `0.3.0-rc.3`（`dsh-workstation` 0.1.0），worktree 分支 `dsh-b9047b5a-fc7f`，开工 HEAD `92ed8495`（模拟验收基线提交 `7c8fd976`）。
+> 基线：DSH `0.3.0-rc.3`（`dsh-workstation` 0.1.0），worktree 分支 `dsh-b9047b5a-fc7f`，本轮开工 HEAD = `7c8fd976`（上一轮模拟验收基线提交；其父 `92ed8495` 为 0.3.0-rc.3 升级提交）；本轮交付提交 `5488764b`。
 > 结论：Part 3.5 迁移完成并验收（外部已完成运行 `imported_external_run`，未在本工作台重跑）；AC-01..AC-14 全部「通过」；证据类别为 **既有 GPU 外部结果导入 + CPU 复核 + 离线模拟**。**真实 GPU 推理、CUDA 初始化、模型下载、外发研究资料未执行。**
 
 ## 1. 基线（AC-01）
@@ -11,7 +11,7 @@
 | DSH 版本 | `0.3.0-rc.3`（根 `package.json`） | `package.json` |
 | Workstation 版本 | `0.1.0`（`workstation/package.json`） | `workstation/package.json` |
 | worktree 分支 | `dsh-b9047b5a-fc7f` | `git branch --show-current` |
-| 开工 HEAD | `92ed8495` | 上一轮交付记录 |
+| 本轮开工 HEAD | `7c8fd976`（上一轮模拟验收基线提交；其父 `92ed8495`）；本轮交付 `5488764b` | `git log -3 --oneline` |
 | 模拟验收基线提交 | `7c8fd976` `feat(research): simulated research mode baseline (accepted)` | `git log -1 --oneline` |
 | 源目录 `.git` | 不存在（未自动初始化 Git） | `Test-Path 'D:\基于注意力层敏感度的自适应 KV Cache 分级存储与按需检索研究\.git'` → `False` |
 
@@ -22,7 +22,7 @@
 - 新增共享契约：`workstation/src/shared/research-part35.ts`。
 - 新增 Host 模块：`workstation/src/host/research-part35-adapter.ts`（只读派生/扫描纯函数）、`research-part35-ledger.ts`（`p35_*` 账本表）、`research-part35-service.ts`（`ResearchPart35Service`）、`research-part35-http.ts`（`routeResearchPart35`，前缀 `/workstation/api/research/part35`）、`research-migration.ts`（`buildSourceManifest` / `copyMigration` / `verifyMigration` / `buildModelRegistry` 等）。
 - 新增脚本：`workstation/scripts/research-migrate-part35.ts`、`research-part35-cpu-run.ts`、`research-part35-report.ts`。
-- 新增测试：`workstation/tests/research-part35-adapter.spec.ts`（15）、`research-migration.spec.ts`（39）；`research-part35-service.spec.ts` / `research-part35-recovery.spec.ts` 正在落盘（见 §7.1）。
+- 新增测试：`workstation/tests/research-part35-adapter.spec.ts`（15）、`research-migration.spec.ts`（39）；`research-part35-service.spec.ts`（22）、`research-part35-recovery.spec.ts`（4）。
 - 修改：`src/host/http.ts`（接 `routeResearchPart35` + `registerHttp` 第 4 参）、`src/host/runtime.ts`（`new ResearchPart35Service` + `start/close` 生命周期 + 传入 `registerHttp`）、`tests/research-scope.spec.ts`（白名单 + 断言更新）；UI：`ui/src/pages/ResearchPage.tsx`、`ui/src/research-api.ts`、`ui/src/research.css` 扩展。
 - 文档：`workstation/docs/research-part35-ops.md`（运维说明）、`research-part35-ac-matrix.md`（AC 矩阵）、`research-part35-cpu-evidence.md`（CPU 入口只读证据附录）、`research-part35-migration-report.md`（本文件）。
 
@@ -114,9 +114,9 @@
 |---|---|
 | `workstation/tests/research-part35-adapter.spec.ts` | 15 tests |
 | `workstation/tests/research-migration.spec.ts` | 39 tests |
-| `workstation/tests/research-part35-service.spec.ts` | 21 tests（service）/ 4 tests（recovery） |
-| `workstation/tests/research-part35-recovery.spec.ts` | 21 tests（service）/ 4 tests（recovery） |
-| 全量 `pnpm exec vitest run --pool=threads` | **21 files passed (21) / 275 tests passed (275)**，exit 0 |
+| `workstation/tests/research-part35-service.spec.ts` | 22 tests |
+| `workstation/tests/research-part35-recovery.spec.ts` | 4 tests |
+| 全量 `pnpm exec vitest run --pool=threads` | **21 files passed (21) / 276 tests passed (276)**，exit 0 |
 | `pnpm exec tsc --noEmit -p tsconfig.json` / `ui/tsconfig.json` | 均 exit 0；`vite build` exit 0（JS 296.39 kB / CSS 49.48 kB） |
 
 ### 7.2 CPU 复核（AC-07，`manifests/cpu-check-log.json`）
@@ -151,7 +151,7 @@
 | AC-07 | 通过 | CPU | `cpu-check-log.json`（`CPU-01..04`、`hashes.unchanged`）；§7.2 |
 | AC-08 | 通过 | 模拟 | `research-part35-service.spec.ts`（见 §7.1）；错误码与 `start_rejected` |
 | AC-09 | 通过（未启动真实推理；静态+测试断言 CUDA/GPU 边界） | 模拟 | `research-scope.spec.ts`；`CUDA_VISIBLE_DEVICES=-1`；未执行 `--cuda` |
-| AC-10 | 见 §7.1（service/recovery 测试落盘后确认） | 模拟 | `research-part35-recovery.spec.ts`（见 §7.1）；服务层恢复代码路径 |
+| AC-10 | 通过 | 模拟 | `research-part35-recovery.spec.ts`（见 §7.1）；服务层恢复代码路径 |
 | AC-11 | 通过 | 模拟 | `research-part35-adapter.spec.ts` 异常注入用例；异常码表 |
 | AC-12 | 通过 | 既有 GPU + 模拟 | `card.md` 科研判据段；`criteria`；`analysis.json`；`Part3.5实验报告-20261217.md` |
 | AC-13 | 通过 | 模拟 | `research-part35-ops.md`「隐私」「停用」；`research-scope.spec.ts` |

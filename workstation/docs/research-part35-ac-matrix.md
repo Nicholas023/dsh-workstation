@@ -9,13 +9,13 @@
 
 - 「验证方法」是已执行的命令或检查；「证据位置」是真实落盘的路径（`dataDir = D:\dsh-workstation\data\workstation`，项目目录 `...\research\projects\kv-cache-layer-sensitivity\`）。
 - 状态取值：`通过` / `不通过` / `部分验证` / `未执行（原因）`。
-- 最终全量：`pnpm exec vitest run --pool=threads` → **21 个测试文件 / 275 个测试全部通过**；Host 与 UI `tsc --noEmit` 均 exit 0；`vite build` exit 0。
+- 最终全量：`pnpm exec vitest run --pool=threads` → **21 个测试文件 / 276 个测试全部通过**；Host 与 UI `tsc --noEmit` 均 exit 0；`vite build` exit 0。
 
 ## 1. 主矩阵
 
 | AC | 任务书 §6 原文 | 验证方法（命令 / 检查） | 证据位置（真实落盘） | 证据类别 | 状态 |
 |---|---|---|---|---|---|
-| **AC-01** 基线 | 维护报告记录 Workstation 真实版本/commit、已完成的模拟功能和本次实现差异。科研项目源目录中未自动初始化 Git。 | `git rev-parse HEAD` → `7c8fd976`；`git log -1 --oneline`；根 `package.json` `0.3.0-rc.3`、`workstation/package.json` `0.1.0`；`Test-Path 'D:\基于注意力层敏感度的自适应 KV Cache 分级存储与按需检索研究\.git'` → `False`；对照维护报告 §1「基线」与「本次实现差异」。 | `workstation/docs/research-part35-migration-report.md` §1；`workstation/docs/research-mode.md` §7.1；`git log` / `Test-Path` 输出。 | 模拟 | **通过** |
+| **AC-01** 基线 | 维护报告记录 Workstation 真实版本/commit、已完成的模拟功能和本次实现差异。科研项目源目录中未自动初始化 Git。 | 本轮开工 HEAD `7c8fd976`（其父 `92ed8495` 为 0.3.0-rc.3 升级提交）；本轮交付提交 `5488764b`；`git log -3 --oneline`；根 `package.json` `0.3.0-rc.3`、`workstation/package.json` `0.1.0`；`Test-Path 'D:\基于注意力层敏感度的自适应 KV Cache 分级存储与按需检索研究\.git'` → `False`；对照维护报告 §1「基线」与「本次实现差异」。 | `workstation/docs/research-part35-migration-report.md` §1；`workstation/docs/research-mode.md` §7.1；`git log -3 --oneline` / `Test-Path` 输出。 | 模拟 | **通过** |
 | **AC-02** 项目导入 | 看板出现唯一项目 `kv-cache-layer-sensitivity`，内容不依赖聊天记录。导入不触发 GPU、权重加载、外网、DeepSeek 或真实脚本执行。 | `card.json` 的 `project.id === 'kv-cache-layer-sensitivity'`（唯一）；`migration-summary.json`；重复导入幂等（同 batch id、不新增）与「导入不 spawn / 不初始化 CUDA / 不加载权重 / 不联网」由 `research-part35-service.spec.ts` 断言（见维护报告 §7.1）；迁移前后 `sourceUnchanged:true`。 | `...\projects\kv-cache-layer-sensitivity\card.json`；`...\kv-cache-layer-sensitivity\migration-summary.json`；`...\workstation.sqlite` 表 `p35_project` / `p35_batch`；`workstation/tests/research-part35-service.spec.ts`（见维护报告 §7.1）。 | 模拟 | **通过** |
 | **AC-03** 来源标记 | Part 3.5 显示为外部已完成导入，并保留原运行时间、GPU、模型 revision 和源路径；UI 不把它伪装成本工作台执行。 | `card.md`「外部运行来源」；`card.json` 批次 `origin === 'imported_external_run'`、`externalRun` = gpu `NVIDIA GeForce RTX 3050 Ti Laptop GPU` / cuda `13.0` / ranAt `2026-12-17T14:58:55.348749+00:00` / `runPath` / `completedPath` / `sourceRoot`；`revision` `da87bfb608c14b7cf20ba1ce41287e8de496c0cd`；UI 标签「外部已完成运行（导入）」。 | `...\kv-cache-layer-sensitivity\card.md`、`card.json`；`workstation/src/shared/research-part35.ts`（`RESEARCH_ORIGIN_LABELS` / `ResearchExternalRun`）；迁移副本 `assets\results\Qwen3-0.6B-Base\bf16\part3.5-v1\test\{device,last-test,run}.json`。 | 既有 GPU | **通过** |
 | **AC-04** 完整性 | 迁移 manifest 能与源目录对账。Part 3.5 的 plan/frozen/completed 摘要、64 个逐项文件、原始记录数、汇总表 hash 和主比较结果逐项一致。历史 Part 3 等批次也能通过既有清单复核，或明确列为不兼容待适配。 | `migration-verification-report.json`：`ok=true`、`mismatches=[]`、`sourceUnchanged=true`、`copiedFiles=4924`、`copiedBytes=98912460`、`MIG-01..MIG-05` 全 `true`；`recheck` 同；固定锚点见 §2；64 个逐项文件与 `completed.json` 64 键一致；512+512 行；`analysis.json.table_sha256`；`primary`/`comparisons`；历史 Part 3 列「未适配」。 | `...\manifests\migration-verification-report.json`、`migration-verification-report.recheck.json`、`migration-source-manifest.json`；§2 锚点表；`assets\...\part3.5-v1\test\{completed,analysis}.json`。 | 既有 GPU + CPU | **通过** |
@@ -27,7 +27,7 @@
 | **AC-10** 崩溃恢复 | 模拟运行到任意条目中断后重启，能够核对原子落盘记录，只补缺项。对存活子进程可重新连接。未知进程不接管、不杀死。 | `research-part35-recovery.spec.ts` 4 tests：17/32 中断（exitCode 3）→ 重开保留旧 attempt、重新授权只补 15（原 17 文件 hash+mtime 不变）→ 32/32；存活重连（`recovered_running`、同 attempt id、无第二 attempt）；未知身份（PID 存活但 identity 不符/读不到）→ attempt `unknown`、batch `needs_attention`、blockedReason 含 PID、不接管不杀进程。 | `workstation/src/host/research-part35-service.ts`（恢复代码路径）；`workstation/tests/research-part35-adapter.spec.ts`；`workstation/tests/research-part35-recovery.spec.ts`（4 tests：17/32 中断→只补 15、存活重连、未知身份→needs_attention、不杀进程）。 | 模拟 | **通过** |
 | **AC-11** 异常定位 | 注入漏项、重复项、重复抵消漏项、错误 revision、错误数据 hash、非有限指标、错误行数、损坏文件和旧完成标记。系统逐项报错，保留现场，不静默覆盖。 | 适配器 `research-part35-adapter.spec.ts`（15 tests）注入并断言逐项定位 + `preserved:true`：`corrupt_file`、`non_finite_metric`、`wrong_n`、`wrong_row_count`、`wrong_identity`、`invalid_field`、`missing_condition`、`duplicate_key`（含重复抵消漏项）、`completed_missing` / `completed_mismatch` / `completed_extra`、`identity_mismatch`、`data_mismatch`、`analysis_*`、`consistency_failed`。 | `workstation/tests/research-part35-adapter.spec.ts`；`workstation/src/host/research-part35-adapter.ts` 头注释的异常码表；`workstation/src/shared/research-part35.ts`（`ResearchPart35Anomaly`）。 | 模拟 | **通过** |
 | **AC-12** 结果分层 | 看板分别展示执行完整性和科研判据。指标未达标的完整模拟任务仍可通过程序验收。主张、95% 区间、样本量、辅助结论及模拟限制均能追溯到原报告。 | `card.json` 分字段 `integrity=complete`、`scientific=passed`、`manualReview=not_reviewed`、`programCompletion=pass`、`researchInterpretation=not_evaluated`；`card.md`「科研判据」段含 claim / verdict / 6 comparisons / 样本量 / 限制；`criteria` 来自 `analysis.json`。 | `...\kv-cache-layer-sensitivity\card.md`、`card.json`；`assets\...\test\analysis.json`；`Part3.5实验报告-20261217.md`。 | 既有 GPU + 模拟 | **通过** |
-| **AC-13** 隐私与停用 | 原文、token、模型权重和完整日志不发送至外部服务。关闭科研模式不会损坏研究文件，也不阻止命令行继续运行。 | `research-part35-ops.md`「隐私」「停用」两段；`research-scope.spec.ts` 无网络/无新增工具断言；停用后源脚本命令行可独立运行（`run_part35_analysis.py` 只读源）；无 `research_*` 删除 API；摘要默认关闭。 | `workstation/docs/research-part35-ops.md`；`workstation/tests/research-scope.spec.ts`；`workstation/tests/research-part35-service.spec.ts`（停用断言，见维护报告 §7.1）。 | 模拟 | **通过** |
+| **AC-13** 隐私与停用 | 原文、token、模型权重和完整日志不发送至外部服务。关闭科研模式不会损坏研究文件，也不阻止命令行继续运行。 | `research-part35-ops.md`「隐私」「停用」两段；`research-scope.spec.ts` 无网络/无新增工具断言；停用后源脚本命令行可独立运行（`run_part35_analysis.py` 只读源）；无 `research_*` 删除 API；摘要默认关闭。 | `workstation/docs/research-part35-ops.md`；`workstation/tests/research-scope.spec.ts`；`workstation/src/host/research-part35-service.ts`（`setConfig/setEnabled` 共用 `research_config`；`board()` 在 enabled=false 时返回 enabled=false 且不返回 project/batch；`start()` 在 disabled 时 403 `research_disabled`）；`workstation/tests/research-part35-service.spec.ts`（含 disabled 断言：enabled=false 时 board() 返回 {enabled:false,models:[]}、start 抛 403 research_disabled 且无 attempt、项目文件未删改）；`workstation/tests/research-scope.spec.ts`。 | 模拟 | **通过** |
 | **AC-14** 交接 | 交付维护仓库变更摘要、测试命令和实际结果、模拟批次报告、迁移前后摘要对照、未迁移项目、AC-01 至 AC-13 证据表，以及后续由科研负责人决定的事项。 | 交接件齐备：维护报告、本矩阵、运维说明、CPU 证据附录、批次报告、归档、测试输出。 | `workstation/docs/research-part35-migration-report.md`；本文件 `workstation/docs/research-part35-ac-matrix.md`；`workstation/docs/research-part35-ops.md`；`workstation/docs/research-part35-cpu-evidence.md`；`...\research\reports\p35b_...-batch-...md`；测试输出（见维护报告 §7.1）。 | — | **通过** |
 
 ## 2. 可直接引用的硬事实（现场重算）
@@ -70,9 +70,9 @@
 |---|---|
 | `workstation/tests/research-part35-adapter.spec.ts` | 15 |
 | `workstation/tests/research-migration.spec.ts` | 39 |
-| `workstation/tests/research-part35-service.spec.ts` | 21 |
+| `workstation/tests/research-part35-service.spec.ts` | 22 |
 | `workstation/tests/research-part35-recovery.spec.ts` | 4 |
-| 全量 `pnpm exec vitest run --pool=threads` | 21 files / 275 tests |
+| 全量 `pnpm exec vitest run --pool=threads` | 21 files / 276 tests |
 
 ## 5. 证据类别与来源（汇总）
 

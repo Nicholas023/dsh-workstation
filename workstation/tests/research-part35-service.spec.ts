@@ -777,3 +777,31 @@ describe.skipIf(!sourceReady)('Part 3.5 service — CPU re-check (AC-07)', () =>
     expect(failedById['CPU-01']).toBe(false)
   }, 180_000)
 })
+
+
+describe('AC-13 disabling research mode hides the board, refuses start and deletes nothing', () => {
+  it('returns an empty disabled board, refuses start with research_disabled, and leaves project files untouched', () => {
+    const fx = buildManaged()
+    const before = walkHashes(fx.managedDir)
+    const svc = openService(fx.dataDir)
+    svc.setEnabled(true)
+    svc.registerProject(makeProfile(fx.managedDir))
+    const batch = svc.importBatch(importArgs(fx))
+    expect(batch.state).toBe('completed')
+
+    svc.setEnabled(false)
+    expect(svc.config().enabled).toBe(false)
+    expect(svc.board()).toEqual({ enabled: false, models: [] })
+
+    expectP35Error(() => svc.start({ batchId: batch.id, action: 'test' }), 'research_disabled', 403)
+    const detail = svc.detail(batch.id)!
+    expect(detail.batch.attempts).toEqual([])
+    expect(detail.batch.authorizations).toEqual([])
+    expect(walkHashes(fx.managedDir)).toEqual(before)
+
+    svc.setEnabled(true)
+    expect(svc.board().enabled).toBe(true)
+    expect(svc.board().project?.id).toBe('kv-cache-layer-sensitivity')
+    expect(svc.board().batch?.id).toBe(batch.id)
+  }, 60_000)
+})
