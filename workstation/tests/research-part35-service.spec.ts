@@ -779,7 +779,7 @@ describe.skipIf(!sourceReady)('Part 3.5 service — CPU re-check (AC-07)', () =>
 })
 
 
-describe('AC-13 disabling research mode hides the board, refuses start and deletes nothing', () => {
+describe.skipIf(!sourceReady)('AC-13 disabling research mode hides the board, refuses start and deletes nothing', () => {
   it('returns an empty disabled board, refuses start with research_disabled, and leaves project files untouched', () => {
     const fx = buildManaged()
     const before = walkHashes(fx.managedDir)

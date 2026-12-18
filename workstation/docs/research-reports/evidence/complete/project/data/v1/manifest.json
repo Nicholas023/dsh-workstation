@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "simulated": true,
+  "note": "Synthetic metadata only. No corpus text, weights, or model output is present.",
+  "model": "Qwen3-0.6B-Base",
+  "seed": 20261216,
+  "protocol": {
+    "history": 3072,
+    "continuation": 128,
+    "keep": 512,
+    "layers": 28,
+    "prefix": 32,
+    "tail": 224,
+    "block": 64,
+    "top_k": 4,
+    "observation": 32,
+    "distances": [
+      64,
+      384,
+      1024,
+      2560
+    ],
+    "seed": 20261216,
+    "suites": {
+      "history": [
+        "A",
+        "R128",
+        "R512",
+        "R1024",
+        "R2048"
+      ],
+      "layers": [
+        "A",
+        "B",
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06",
+        "L07",
+        "L08",
+        "L09",
+        "L10",
+        "L11",
+        "L12",
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18",
+        "L19",
+        "L20",
+        "L21",
+        "L22",
+        "L23",
+        "L24",
+        "L25",
+        "L26",
+        "L27",
+        "L28"
+      ],
+      "select": [
+        "A",
+        "B",
+        "C",
+        "D17",
+        "D41",
+        "D89",
+        "E",
+        "F",
+        "G"
+      ],
+      "recall": [
+        "A",
+        "B"
+      ],
+      "retrieval": [
+        "A",
+        "B",
+        "C",
+        "D17",
+        "D41",
+        "D89",
+        "E",
+        "F",
+        "G"
+      ]
+    },
+    "domains": [
+      "zh",
+      "en",
+      "fiction",
+      "code"
+    ]
+  },
+  "documents": [
+    {
+      "id": "zh-01",
+      "domain": "zh",
+      "split": "explore"
+    },
+    {
+      "id": "zh-02",
+      "domain": "zh",
+      "split": "explore"
+    },
+    {
+      "id": "zh-03",
+      "domain": "zh",
+      "split": "explore"
+    },
+    {
+      "id": "zh-04",
+      "domain": "zh",
+      "split": "explore"
+    },
+    {
+      "id": "zh-05",
+      "domain": "zh",
+      "split": "explore"
+    },
+    {
+      "id": "zh-06",
+      "domain": "zh",
+      "split": "explore"
+    },
+    {
+      "id": "zh-07",
+      "domain": "zh",
+      "split": "explore"
+    },
+    {
+      "id": "zh-08",
+      "domain": "zh",
+      "split": "explore"
+    },
+    {
+      "id": "en-01",
+      "domain": "en",
+      "split": "explore"
+    },
+    {
+      "id": "en-02",
+      "domain": "en",
+      "split": "explore"
+    },
+    {
+      "id": "en-03",
+      "domain": "en",
+      "split": "explore"
+    },
+    {
+      "id": "en-04",
+      "domain": "en",
+      "split": "explore"
+    },
+    {
+      "id": "en-05",
+      "domain": "en",
+      "split": "explore"
+    },
+    {
+      "id": "en-06",
+      "domain": "en",
+      "split": "explore"
+    },
+    {
+      "id": "en-07",
+      "domain": "en",
+      "split": "explore"
+    },
+    {
+      "id": "en-08",
+      "domain": "en",
+      "split": "explore"
+    },
+    {
+      "id": "fiction-01",
+      "domain": "fiction",
+      "split": "explore"
+    },
+    {
+      "id": "fiction-02",
+      "domain": "fiction",
+      "split": "explore"
+    },
+    {
+      "id": "fiction-03",
+      "domain": "fiction",
+      "split": "explore"
+    },
+    {
+      "id": "fiction-04",
+      "domain": "fiction",
+      "split": "explore"
+    },
+    {
+      "id": "fiction-05",
+      "domain": "fiction",
+      "split": "explore"
+    },
+    {
+      "id": "fiction-06",
+      "domain": "fiction",
+      "split": "explore"
+    },
+    {
+      "id": "fiction-07",
+      "domain": "fiction",
+      "split": "explore"
+    },
+    {
+      "id": "fiction-08",
+      "domain": "fiction",
+      "split": "explore"
+    },
+    {
+      "id": "code-01",
+      "domain": "code",
+      "split": "explore"
+    },
+    {
+      "id": "code-02",
+      "domain": "code",
+      "split": "explore"
+    },
+    {
+      "id": "code-03",
+      "domain": "code",
+      "split": "explore"
+    },
+    {
+      "id": "code-04",
+      "domain": "code",
+      "split": "explore"
+    },
+    {
+      "id": "code-05",
+      "domain": "code",
+      "split": "explore"
+    },
+    {
+      "id": "code-06",
+      "domain": "code",
+      "split": "explore"
+    },
+    {
+      "id": "code-07",
+      "domain": "code",
+      "split": "explore"
+    },
+    {
+      "id": "code-08",
+      "domain": "code",
+      "split": "explore"
+    }
+  ]
+}
