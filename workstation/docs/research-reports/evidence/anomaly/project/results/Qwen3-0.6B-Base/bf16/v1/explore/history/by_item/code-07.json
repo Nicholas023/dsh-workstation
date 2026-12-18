@@ -1,0 +1,47 @@
+[
+  {
+    "doc": "code-07",
+    "condition": "A",
+    "n": 127,
+    "full_loss": 1.798432,
+    "loss": 1.798432,
+    "delta": 0.0,
+    "kl": 0.0
+  },
+  {
+    "doc": "code-07",
+    "condition": "R128",
+    "n": 127,
+    "full_loss": 1.798432,
+    "loss": 2.196669,
+    "delta": 0.398237,
+    "kl": 0.27565
+  },
+  {
+    "doc": "code-07",
+    "condition": "R512",
+    "n": 127,
+    "full_loss": 1.798432,
+    "loss": 1.899106,
+    "delta": 0.100674,
+    "kl": 0.051773
+  },
+  {
+    "doc": "code-07",
+    "condition": "R1024",
+    "n": 127,
+    "full_loss": 1.798432,
+    "loss": 1.866659,
+    "delta": 0.068227,
+    "kl": 0.037156
+  },
+  {
+    "doc": "code-07",
+    "condition": "R2048",
+    "n": 127,
+    "full_loss": 1.798432,
+    "loss": 1.826411,
+    "delta": 0.027979,
+    "kl": 0.016711
+  }
+]

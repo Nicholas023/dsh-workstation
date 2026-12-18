@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "simulated": true,
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-17T13:17:55.300Z",
+  "checks": {
+    "planDataMatchesManifest": true,
+    "implementationHashesMatch": true,
+    "runIdentityMatches": true,
+    "itemSchemasValid": true
+  }
+}

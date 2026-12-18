@@ -1,7 +1,58 @@
+CLAUDE.local.md
+.env
 node_modules/
 lib/
-.artifacts/
-.env
+*.tsbuildinfo
+pnpm-debug.log
+.pnpm-store/
+.cache/
+examples/*/*.jsonl
+.storages/
+.sessions/
+examples/*/.sessions/
 coverage/
-.dsh-ops/
+.coverage-times.json
+.doc-typecheck-*/
+.node-next-types-*/
+.oxlint-contract-*/
 
+# Local workbench state and agent worktree metadata: never part of the repo.
+.agents/
+.dsh-build/
+.credentials.yaml
+data/
+backups/
+server*.log
+*.bak
+.oxlintrc.contract-*.json
+oxlint-contract-*.ts
+.humanize/
+tmp/
+.claude/commands/
+.claude/launch.json
+.claude/settings.json
+.vscode/
+.DS_Store
+.idea
+mise.toml
+# Single-executable packaging output (kept for the retained CLI tooling).
+dist-exe/
+/dist/
+packages/**/__pycache__/
+apps/web/dist/
+apps/cli/docs/
+.artifacts/
+.dsh-report/
+.ui-review/
+.playwright-mcp/
+.orig
+.worktrees/
+worktrees/
+.agents/worktrees/
+.typert-*/
+
+# Local agent scratch state, migration reports and logs.
+.local/
+
+# Accidental cache-copy directory from a malformed local command.
+%SystemDrive%/

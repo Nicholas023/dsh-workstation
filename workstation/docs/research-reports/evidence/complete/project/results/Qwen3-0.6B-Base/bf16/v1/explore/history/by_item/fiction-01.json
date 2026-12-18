@@ -1,0 +1,47 @@
+[
+  {
+    "doc": "fiction-01",
+    "condition": "A",
+    "n": 127,
+    "full_loss": 2.83564,
+    "loss": 2.83564,
+    "delta": 0.0,
+    "kl": 0.0
+  },
+  {
+    "doc": "fiction-01",
+    "condition": "R128",
+    "n": 127,
+    "full_loss": 2.83564,
+    "loss": 3.001548,
+    "delta": 0.165908,
+    "kl": 0.116358
+  },
+  {
+    "doc": "fiction-01",
+    "condition": "R512",
+    "n": 127,
+    "full_loss": 2.83564,
+    "loss": 2.904672,
+    "delta": 0.069032,
+    "kl": 0.051829
+  },
+  {
+    "doc": "fiction-01",
+    "condition": "R1024",
+    "n": 127,
+    "full_loss": 2.83564,
+    "loss": 2.849273,
+    "delta": 0.013633,
+    "kl": 0.012289
+  },
+  {
+    "doc": "fiction-01",
+    "condition": "R2048",
+    "n": 127,
+    "full_loss": 2.83564,
+    "loss": 2.83873,
+    "delta": 0.00309,
+    "kl": 0.002958
+  }
+]

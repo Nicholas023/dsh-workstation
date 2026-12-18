@@ -1,0 +1,8 @@
+# 示例插件的 bundle 层：只把插件自己插进配置树。
+#
+# 这一层不做任何权限决定。工具注册到全局 registry 之后，仍然不会出现在
+# main / worker / reviewer 任何一个会话里——要进入某个角色，必须由用户在
+# 工作台设置里把 demo_echo 写进该角色的 extraTools 授权列表。
+- insert:
+    - id: demo-plugin
+      name: dsh-workstation-demo-plugin

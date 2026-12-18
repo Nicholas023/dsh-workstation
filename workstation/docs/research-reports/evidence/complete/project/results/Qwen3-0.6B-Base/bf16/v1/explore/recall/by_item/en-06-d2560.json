@@ -1,0 +1,34 @@
+[
+  {
+    "pair": "en-06-d2560",
+    "variant": 0,
+    "condition": "A",
+    "margin": 3.727,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-06-d2560",
+    "variant": 0,
+    "condition": "B",
+    "margin": 0.115,
+    "correct": 1.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-06-d2560",
+    "variant": 1,
+    "condition": "A",
+    "margin": 4.78,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-06-d2560",
+    "variant": 1,
+    "condition": "B",
+    "margin": -0.887,
+    "correct": 0.0,
+    "clue_visible": false
+  }
+]

@@ -1,0 +1,272 @@
+[
+  {
+    "doc": "fiction-05",
+    "condition": "A",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.095594,
+    "delta": 0.0,
+    "kl": 0.0
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "B",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 4.589182,
+    "delta": 1.493588,
+    "kl": 1.403336
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L01",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.292453,
+    "delta": 0.196859,
+    "kl": 0.179638
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L02",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.130357,
+    "delta": 0.034763,
+    "kl": 0.018567
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L03",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.137281,
+    "delta": 0.041687,
+    "kl": 0.037917
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L04",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.123175,
+    "delta": 0.027581,
+    "kl": 0.030577
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L05",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.104889,
+    "delta": 0.009295,
+    "kl": 0.007468
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L06",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.136934,
+    "delta": 0.04134,
+    "kl": 0.041195
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L07",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.096338,
+    "delta": 0.000744,
+    "kl": 0.001292
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L08",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.424609,
+    "delta": 0.329015,
+    "kl": 0.350181
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L09",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.375596,
+    "delta": 0.280002,
+    "kl": 0.235225
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L10",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.182488,
+    "delta": 0.086894,
+    "kl": 0.094674
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L11",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.253471,
+    "delta": 0.157877,
+    "kl": 0.168558
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L12",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.118402,
+    "delta": 0.022808,
+    "kl": 0.012271
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L13",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.113817,
+    "delta": 0.018223,
+    "kl": 0.018078
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L14",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.166672,
+    "delta": 0.071078,
+    "kl": 0.068117
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L15",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.261356,
+    "delta": 0.165762,
+    "kl": 0.115639
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L16",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.131802,
+    "delta": 0.036208,
+    "kl": 0.039276
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L17",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.103231,
+    "delta": 0.007637,
+    "kl": 0.007802
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L18",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.408834,
+    "delta": 0.31324,
+    "kl": 0.323898
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L19",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.124345,
+    "delta": 0.028751,
+    "kl": 0.021276
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L20",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.197845,
+    "delta": 0.102251,
+    "kl": 0.109088
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L21",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.342032,
+    "delta": 0.246438,
+    "kl": 0.195793
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L22",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.217469,
+    "delta": 0.121875,
+    "kl": 0.079244
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L23",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.095473,
+    "delta": -0.000121,
+    "kl": 0.000749
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L24",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.234506,
+    "delta": 0.138912,
+    "kl": 0.132441
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L25",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.149845,
+    "delta": 0.054251,
+    "kl": 0.04513
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L26",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.360109,
+    "delta": 0.264515,
+    "kl": 0.163608
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L27",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.194742,
+    "delta": 0.099148,
+    "kl": 0.100292
+  },
+  {
+    "doc": "fiction-05",
+    "condition": "L28",
+    "n": 127,
+    "full_loss": 3.095594,
+    "loss": 3.408619,
+    "delta": 0.313025,
+    "kl": 0.235009
+  }
+]

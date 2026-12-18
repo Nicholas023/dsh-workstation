@@ -1,0 +1,146 @@
+[
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "A",
+    "margin": 3.415,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "B",
+    "margin": -0.562,
+    "correct": 0.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "C",
+    "margin": 0.428,
+    "correct": 1.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "D17",
+    "margin": 0.838,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "D41",
+    "margin": -0.369,
+    "correct": 0.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "D89",
+    "margin": 1.682,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "E",
+    "margin": 0.314,
+    "correct": 1.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "F",
+    "margin": -1.825,
+    "correct": 0.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 0,
+    "condition": "G",
+    "margin": -0.567,
+    "correct": 0.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "A",
+    "margin": 4.752,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "B",
+    "margin": 2.006,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "C",
+    "margin": -0.181,
+    "correct": 0.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "D17",
+    "margin": -0.336,
+    "correct": 0.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "D41",
+    "margin": -1.604,
+    "correct": 0.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "D89",
+    "margin": 1.013,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "E",
+    "margin": -0.738,
+    "correct": 0.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "F",
+    "margin": -0.057,
+    "correct": 0.0,
+    "clue_visible": false
+  },
+  {
+    "pair": "en-01-d384",
+    "variant": 1,
+    "condition": "G",
+    "margin": 0.171,
+    "correct": 1.0,
+    "clue_visible": false
+  }
+]

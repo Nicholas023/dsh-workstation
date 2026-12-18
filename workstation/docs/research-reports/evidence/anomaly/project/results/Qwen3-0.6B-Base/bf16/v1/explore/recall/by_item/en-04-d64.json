@@ -1,0 +1,34 @@
+[
+  {
+    "pair": "en-04-d64",
+    "variant": 0,
+    "condition": "A",
+    "margin": 5.438,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-04-d64",
+    "variant": 0,
+    "condition": "B",
+    "margin": 1.169,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-04-d64",
+    "variant": 1,
+    "condition": "A",
+    "margin": 3.073,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-04-d64",
+    "variant": 1,
+    "condition": "B",
+    "margin": 2.191,
+    "correct": 1.0,
+    "clue_visible": true
+  }
+]

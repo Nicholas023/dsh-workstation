@@ -1,0 +1,34 @@
+[
+  {
+    "pair": "en-05-d384",
+    "variant": 0,
+    "condition": "A",
+    "margin": 5.142,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-05-d384",
+    "variant": 0,
+    "condition": "B",
+    "margin": 1.131,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-05-d384",
+    "variant": 1,
+    "condition": "A",
+    "margin": 5.119,
+    "correct": 1.0,
+    "clue_visible": true
+  },
+  {
+    "pair": "en-05-d384",
+    "variant": 1,
+    "condition": "B",
+    "margin": 1.544,
+    "correct": 1.0,
+    "clue_visible": true
+  }
+]

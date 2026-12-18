@@ -1,0 +1,87 @@
+# dsh-workstation 的主 CI。
+#
+# 覆盖仓库自身仍可构建的门面：Host/Client 产物、Web 产物、工作台 UI 与工作台 Host。
+# 刻意不跑根 `pnpm test`（整仓 vitest 依赖已删除的 snapshots/docs/.github 表面，
+# 且在本机 Windows 上受网络与临时目录影响而不稳定）与 e2e 套件。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# 同一 ref 的新运行会取消旧运行，避免排队占用 runner。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Host 的 TypeScript 聚合编译需要 8GB 堆；package.json 内的脚本已内置同一上限，
+  # 这里再声明一次，让子进程继承到相同的堆设置。
+  NODE_OPTIONS: --max-old-space-size=8192
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.28.5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+          # 工作台 UI 有独立 lockfile，与根 lockfile 一起作为缓存键。
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            workstation/ui/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # typecheck 覆盖 Host/Client 两个聚合程序；客户端聚合包含 apps/web 的测试文件。
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Lint
+        run: pnpm run lint
+
+      # Host + Client + Web 的完整产物图（tsc + tsdown + vite）。
+      - name: Build artifacts
+        run: pnpm run build:artifacts
+
+      # 工作台 UI 有自己的 lockfile，不在根 workspace 内，需要单独安装。
+      - name: Workbench UI install
+        working-directory: workstation/ui
+        run: pnpm install --frozen-lockfile
+
+      - name: Workbench UI typecheck
+        working-directory: workstation/ui
+        run: pnpm exec tsc --noEmit -p tsconfig.json
+
+      - name: Workbench UI build
+        working-directory: workstation/ui
+        run: pnpm exec vite build
+
+      # 工作台 Host bundle 依赖根 workspace 的 @deepseek-ai/* 声明。
+      - name: Workbench host typecheck
+        working-directory: workstation
+        run: pnpm exec tsc --noEmit -p tsconfig.json
+
+      - name: Workbench host bundle
+        working-directory: workstation
+        run: pnpm exec tsdown
+
+      - name: Workbench tests
+        working-directory: workstation
+        run: pnpm exec vitest run --config vitest.config.ts
